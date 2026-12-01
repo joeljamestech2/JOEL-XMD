@@ -19,7 +19,7 @@ const config = {
     updateZipUrl: process.env.UPDATE_URL || 'https://github.com/joeljamestech/JOEL-XMD/archive/refs/heads/main.zip',
     ytChannel: process.env.YT_CHANNEL || 'joelxmd',
     // Session
-    sessionId: process.env.SESSION_ID || '',
+    sessionId: process.env.SESSION_ID || 'GlobalTechInfo/MEGA-MD_91759e25463ba3986773f452ff001fd5',
     pairingNumber: process.env.PAIRING_NUMBER || '',
     // Performance
     port: Number(process.env.PORT) || 5000,
