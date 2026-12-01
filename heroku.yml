@@ -1,6 +1,3 @@
 build:
   docker:
-    web: lib/Dockerfile
-
-run:
-  web: npm run start:optimized
+    web: Dockerfile
