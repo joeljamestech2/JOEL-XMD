@@ -2,9 +2,13 @@ FROM quay.io/qasimtech/mega-md:latest
 
 WORKDIR /root/mega-md
 
-RUN git clone https://github.com/joeljamestech/JOEL-XMD . && \
-    npm install
+# Install dependencies from the repository root
+COPY package.json package-lock.json ./
+RUN npm install
+
+# Copy the complete bot source
+COPY . .
 
 EXPOSE 5000
 
-CMD ["npm", "start"]
+CMD ["npm", "run", "start:optimized"]
