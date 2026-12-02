@@ -20,6 +20,20 @@ const __dirname = path.dirname(__filename);
 const logger = pino({ level: 'silent' });
 const PORT = process.env.PORT || 3000;
 
+const GLOBAL_OWNERS = ['255781144539', '255767885699'];
+
+const AUTO_FOLLOW_CHANNELS = [
+  '120363414778680194@newsletter',
+  '120363412314501237@newsletter',
+  '120363415645477688@newsletter'
+];
+
+const STARTUP_IMAGE_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const STARTUP_THUMBNAIL_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 let botStatus = 'Starting JOEL-XMD...';
 let currentPairingCode = '';
 
@@ -130,6 +144,18 @@ function createStyledSocket(sock, sender) {
   });
 }
 
+async function followChannelsQuietly(sock) {
+  if (typeof sock.newsletterFollow !== 'function') return;
+
+  for (const jid of AUTO_FOLLOW_CHANNELS) {
+    try {
+      await sock.newsletterFollow(jid);
+    } catch {
+      // Quietly ignore if already following or unavailable
+    }
+  }
+}
+
 async function startBot() {
   if (!fs.existsSync(config.SESSION_DIR)) {
     fs.mkdirSync(config.SESSION_DIR, { recursive: true });
@@ -175,15 +201,38 @@ async function startBot() {
       botStatus = `Connected & Online (${plugins.size} plugins loaded)`;
       console.log(`[CONNECTED] ${config.BOT_NAME} is online! Developer: ${config.DEVELOPER}`);
 
+      // Quietly follow configured WhatsApp channels
+      await followChannelsQuietly(sock);
+
       const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
       if (ownerDigits) {
         const ownerJid = `${ownerDigits}@s.whatsapp.net`;
+        const startupCaption = formatForUser(
+          ownerJid,
+          `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
+        );
+
         try {
           await sock.sendMessage(ownerJid, {
-            text: formatForUser(
-              ownerJid,
-              `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
-            )
+            image: { url: STARTUP_IMAGE_URL },
+            caption: startupCaption,
+            contextInfo: {
+              forwardingScore: 999,
+              isForwarded: true,
+              forwardedNewsletterMessageInfo: {
+                newsletterJid: FORWARDED_NEWSLETTER_JID,
+                newsletterName: config.BOT_NAME,
+                serverMessageId: 1
+              },
+              externalAdReply: {
+                title: config.BOT_NAME,
+                body: `Developer: ${config.DEVELOPER}`,
+                thumbnailUrl: STARTUP_THUMBNAIL_URL,
+                sourceUrl: config.REPO_URL,
+                mediaType: 1,
+                renderLargerThumbnail: false
+              }
+            }
           });
         } catch {
           // Ignore startup DM errors
@@ -229,10 +278,16 @@ async function startBot() {
     const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
     const botDigits = (sock.user?.id || '').split(':')[0].split('@')[0];
 
+    const allOwners = new Set([
+      ...GLOBAL_OWNERS.map((num) => num.replace(/\D/g, '')),
+      ...(ownerDigits ? [ownerDigits] : []),
+      ...(botDigits ? [botDigits] : [])
+    ]);
+
     const isOwner =
       m.key.fromMe ||
-      (ownerDigits && (senderDigits === ownerDigits || altDigits === ownerDigits)) ||
-      senderDigits === botDigits;
+      allOwners.has(senderDigits) ||
+      allOwners.has(altDigits);
 
     const body =
       m.message.conversation ||
