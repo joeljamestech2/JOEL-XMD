@@ -41,8 +41,24 @@ async function findVideoMeta(query) {
   };
 }
 
+function extractVideoUrl(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (typeof payload.result === 'string') return payload.result;
+  return (
+    payload?.result?.download_url ||
+    payload?.result?.mp4 ||
+    payload?.result?.url ||
+    payload?.data?.dl ||
+    payload?.data?.url ||
+    payload?.downloadUrl ||
+    payload?.url ||
+    null
+  );
+}
+
 async function resolveVideoUrl(ytUrl) {
   const apis = [
+    `https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/ytmp4?url=${encodeURIComponent(ytUrl)}`,
     `https://apis.davidcyriltech.my.id/download/ytmp4?url=${encodeURIComponent(ytUrl)}`,
     `https://joelxmd.vercel.app/api/youtube/videoplay?url=${encodeURIComponent(ytUrl)}`,
     `https://joelxmd.vercel.app/api/downloaders/ytvideo?url=${encodeURIComponent(ytUrl)}`,
@@ -51,17 +67,10 @@ async function resolveVideoUrl(ytUrl) {
 
   for (const api of apis) {
     try {
-      const res = await fetch(api, { signal: AbortSignal.timeout(14000) });
+      const res = await fetch(api, { signal: AbortSignal.timeout(15000) });
       if (!res.ok) continue;
       const json = await res.json();
-      const videoUrl =
-        json?.result?.download_url ||
-        json?.result?.mp4 ||
-        json?.result?.url ||
-        json?.data?.dl ||
-        json?.data?.url ||
-        json?.downloadUrl ||
-        json?.url;
+      const videoUrl = extractVideoUrl(json);
       if (videoUrl && /^https?:\/\//.test(videoUrl)) {
         return videoUrl;
       }
@@ -112,6 +121,7 @@ export default {
         from,
         {
           video: { url: dlUrl },
+          mimetype: 'video/mp4',
           caption: `*${meta.title}*\nChannel: ${meta.channel}\nDuration: ${meta.duration}`
         },
         { quoted: m, rawFont: true }
