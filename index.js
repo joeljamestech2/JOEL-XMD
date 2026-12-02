@@ -12,6 +12,7 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
+import { restoreSession } from './sessionManager.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,26 +21,20 @@ const logger = pino({ level: 'silent' });
 const PORT = process.env.PORT || 3000;
 
 let botStatus = 'Starting JOEL-XMD...';
-let currentPairingCode = '';
 
-// Shows status + pairing code on Open App URL as well as keeping Heroku alive
 http
   .createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    let output = `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n`;
-    output += `Repo: ${config.REPO_URL}\n`;
-    output += `Status: ${botStatus}\n`;
-    if (currentPairingCode) {
-      output += `\nPAIRING CODE: ${currentPairingCode}\n`;
-      output += `Enter in WhatsApp -> Linked Devices -> Link with phone number\n`;
-    }
-    res.end(output);
+    res.end(
+      `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n` +
+      `Repo: ${config.REPO_URL}\n` +
+      `Status: ${botStatus}\n`
+    );
   })
   .listen(PORT, () => {
     console.log(`[SERVER] ${config.BOT_NAME} listening on port ${PORT}`);
   });
 
-// Dynamic plugin loader: /plugin/${files}.js
 const plugins = new Map();
 
 async function loadPlugins() {
@@ -72,47 +67,19 @@ async function loadPlugins() {
   }
 }
 
-let pairingRequested = false;
-
-async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
-  if (sock.authState.creds.registered) return;
-
-  try {
-    botStatus = `Requesting pairing code for ${cleanNumber} (attempt ${attempt})...`;
-    const code = await sock.requestPairingCode(cleanNumber);
-    const formattedCode = code?.match(/.{1,4}/g)?.join('-') || code;
-
-    currentPairingCode = formattedCode;
-    botStatus = `Waiting for WhatsApp pairing (${cleanNumber})`;
-
-    console.log('====================================================');
-    console.log(`           ${config.BOT_NAME} PAIRING CODE           `);
-    console.log(`   NUMBER : ${cleanNumber}`);
-    console.log(`   CODE   : ${formattedCode}`);
-    console.log('   WhatsApp -> Linked Devices -> Link with phone number');
-    console.log('====================================================');
-  } catch (err) {
-    const msg = err?.message || String(err);
-    botStatus = `Pairing attempt ${attempt} failed: ${msg}`;
-    console.error(`[PAIRING ERROR] Attempt ${attempt}:`, msg);
-
-    if (attempt < 5 && !sock.authState.creds.registered) {
-      setTimeout(() => requestPairingWithRetry(sock, cleanNumber, attempt + 1), 4000);
-    } else {
-      pairingRequested = false;
-    }
-  }
-}
-
 async function startBot() {
-  if (!fs.existsSync(config.SESSION_DIR)) {
-    fs.mkdirSync(config.SESSION_DIR, { recursive: true });
+  try {
+    await restoreSession();
+  } catch (err) {
+    botStatus = `Session Error: ${err.message}`;
+    console.error('[SESSION ERROR]', err.message);
+    return;
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(config.SESSION_DIR);
   const { version } = await fetchLatestBaileysVersion();
 
-  botStatus = 'Connecting to WhatsApp servers...';
+  botStatus = 'Connecting to WhatsApp...';
 
   const sock = makeWASocket({
     version,
@@ -128,37 +95,22 @@ async function startBot() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', async (update) => {
-    const { connection, lastDisconnect, qr } = update;
-
-    // Trigger pairing code as soon as WhatsApp handshake is ready
-    if (qr && !sock.authState.creds.registered && !pairingRequested) {
-      const cleanNumber = config.PAIRING_NUMBER.replace(/\D/g, '');
-
-      if (!cleanNumber) {
-        botStatus = 'ERROR: PAIRING_NUMBER is not set in Heroku Config Vars!';
-        console.error('[PAIRING ERROR] PAIRING_NUMBER is not set in Config Vars!');
-      } else {
-        pairingRequested = true;
-        console.log(`[PAIRING] Handshake ready. Requesting code for ${cleanNumber}...`);
-        await requestPairingWithRetry(sock, cleanNumber, 1);
-      }
-    }
+    const { connection, lastDisconnect } = update;
 
     if (connection === 'open') {
-      pairingRequested = false;
-      currentPairingCode = '';
       botStatus = `Connected & Online (${plugins.size} plugins loaded)`;
       console.log(`[CONNECTED] ${config.BOT_NAME} is online! Developer: ${config.DEVELOPER}`);
 
+      const selfJid = `${sock.user.id.split(':')[0]}@s.whatsapp.net`;
       const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
-      if (ownerDigits) {
-        try {
-          await sock.sendMessage(`${ownerDigits}@s.whatsapp.net`, {
-            text: `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
-          });
-        } catch {
-          // Ignore startup DM errors
-        }
+      const targetJid = ownerDigits ? `${ownerDigits}@s.whatsapp.net` : selfJid;
+
+      try {
+        await sock.sendMessage(targetJid, {
+          text: `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
+        });
+      } catch {
+        // Ignore startup DM errors
       }
     }
 
@@ -170,12 +122,10 @@ async function startBot() {
       console.log(`[DISCONNECTED] Reason: ${statusCode}. Reconnecting: ${shouldReconnect}`);
 
       if (shouldReconnect) {
-        pairingRequested = false;
         setTimeout(() => startBot(), 3000);
       } else {
-        currentPairingCode = '';
-        botStatus = 'Logged out. Delete session and restart.';
-        console.log('[SESSION] Logged out.');
+        botStatus = 'Logged out. Generate a new SESSION_ID on the pairing site.';
+        fs.rmSync(config.SESSION_DIR, { recursive: true, force: true });
       }
     }
   });
