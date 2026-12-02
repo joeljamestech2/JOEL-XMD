@@ -45,8 +45,23 @@ async function searchYoutubeOne(query) {
   };
 }
 
+function extractAudioUrl(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (typeof payload.result === 'string') return payload.result;
+  return (
+    payload?.result?.download_url ||
+    payload?.result?.url ||
+    payload?.data?.dl ||
+    payload?.data?.url ||
+    payload?.downloadUrl ||
+    payload?.url ||
+    null
+  );
+}
+
 async function resolveAudioUrl(ytUrl, query) {
   const apiCandidates = [
+    `https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/audio?url=${encodeURIComponent(ytUrl)}`,
     `https://apis.davidcyriltech.my.id/download/ytmp3?url=${encodeURIComponent(ytUrl)}`,
     `https://joelxmd.vercel.app/api/youtube/audioplay?url=${encodeURIComponent(ytUrl)}`,
     `https://api.siputzx.my.id/api/d/ytmp3?url=${encodeURIComponent(ytUrl)}`
@@ -54,18 +69,12 @@ async function resolveAudioUrl(ytUrl, query) {
 
   for (const endpoint of apiCandidates) {
     try {
-      const res = await fetch(endpoint, { signal: AbortSignal.timeout(12000) });
+      const res = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
       if (!res.ok) continue;
       const json = await res.json();
-      const audioUrl =
-        json?.result?.download_url ||
-        json?.result?.url ||
-        json?.data?.dl ||
-        json?.data?.url ||
-        json?.downloadUrl ||
-        json?.url;
+      const audioUrl = extractAudioUrl(json);
       if (audioUrl && /^https?:\/\//.test(audioUrl)) {
-        return { audioUrl, source: 'YouTube Audio' };
+        return { audioUrl, source: 'YouTube Audio', mimetype: 'audio/mpeg' };
       }
     } catch {
       // Try next audio source
