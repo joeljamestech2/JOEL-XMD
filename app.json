@@ -4,8 +4,8 @@
   "repository": "https://github.com/joeljamestech2/JOEL-XMD",
   "keywords": ["whatsapp-bot", "baileys", "joel-xmd", "joeljamestech"],
   "env": {
-    "SESSION_ID": {
-      "description": "Paste the JOEL-XMD~... SESSION_ID sent to your WhatsApp from the pairing site.",
+    "PAIRING_NUMBER": {
+      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to print the pairing code in Heroku logs.",
       "required": true
     },
     "OWNER_NUMBER": {
