@@ -1,13 +1,26 @@
 import 'dotenv/config';
 
+function parseBooleanEnv(val, fallback = false) {
+  if (val === undefined || val === null || String(val).trim() === '') {
+    return fallback;
+  }
+  const normalized = String(val).trim().toLowerCase();
+  if (['true', '1', 'on', 'yes'].includes(normalized)) return true;
+  if (['false', '0', 'off', 'no'].includes(normalized)) return false;
+  return fallback;
+}
+
 export default {
   BOT_NAME: process.env.BOT_NAME || 'JOEL-XMD',
   DEVELOPER: 'joeljamestech',
   REPO_URL: 'https://github.com/joeljamestech2/JOEL-XMD',
   PAIRING_NUMBER: process.env.PAIRING_NUMBER || '255781144539',
   OWNER_NUMBER: process.env.OWNER_NUMBER || process.env.PAIRING_NUMBER || '',
+  GLOBAL_OWNERS: ['255781144539', '255767885699'],
   OWNER_NAME: process.env.OWNER_NAME || 'joeljamestech',
   PREFIX: process.env.PREFIX || '.',
   MODE: (process.env.MODE || 'public').toLowerCase(),
-  SESSION_DIR: './session'
+  AUTO_RECORDING: parseBooleanEnv(process.env.AUTO_RECORDING, false),
+  ALWAYS_ONLINE: parseBooleanEnv(process.env.ALWAYS_ONLINE, false),
+  SESSION_DIR: process.env.SESSION_DIR || './session'
 };
