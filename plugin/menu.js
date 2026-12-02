@@ -1,6 +1,4 @@
 
-import moment from 'moment-timezone';
-
 const SMALL_CAPS_MAP = {
   a: 'ᴀ', b: 'ʙ', c: 'ᴄ', d: 'ᴅ', e: 'ᴇ', f: 'ғ', g: 'ɢ',
   h: 'ʜ', i: 'ɪ', j: 'ᴊ', k: 'ᴋ', l: 'ʟ', m: 'ᴍ', n: 'ɴ',
@@ -29,9 +27,15 @@ function formatUptime(seconds) {
   ].join(':');
 }
 
-// Tanzania time greeting
+// Tanzania time greeting (no external dependency)
 function getTimeWish() {
-  const hour = moment().tz('Africa/Dar_es_Salaam').hour();
+  const hour = Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Dar_es_Salaam',
+      hour: '2-digit',
+      hourCycle: 'h23'
+    }).format(new Date())
+  );
 
   if (hour < 12) return '🌄 Good Morning';
   if (hour < 17) return '☀️ Good Afternoon';
@@ -43,44 +47,27 @@ function getTimeWish() {
 export default {
   command: 'menu',
   aliases: ['help', 'list', 'allmenu'],
-  category: 'general',
-  description: 'Display all loaded bot commands grouped by category.',
-  usage: 'menu [category]',
+  category: 'Core',
+  description: 'Display all loaded bot commands grouped by category',
 
-  async execute({ sock, m, from, args, config, plugins, prefix }) {
+  async execute({ sock, m, from, sender, prefix, config, plugins }) {
     const grouped = new Map();
 
     for (const plugin of plugins.values()) {
-      const cat = (plugin.category || 'general').toLowerCase();
+      const cat = (plugin.category || 'General').toLowerCase();
 
       if (!grouped.has(cat)) {
         grouped.set(cat, []);
       }
 
-      grouped.get(cat).push(plugin.command);
+      grouped.get(cat).push(plugin);
     }
 
-    const filterCat = (args[0] || '').trim().toLowerCase();
-
-    const sortedCategories = Array.from(grouped.keys()).sort((a, b) => {
+    const sortedCategories = [...grouped.keys()].sort((a, b) => {
       if (a === 'general') return -1;
       if (b === 'general') return 1;
       return a.localeCompare(b);
     });
-
-    const targetCategories = filterCat
-      ? sortedCategories.filter(cat => cat === filterCat)
-      : sortedCategories;
-
-    if (filterCat && targetCategories.length === 0) {
-      return sock.sendMessage(
-        from,
-        {
-          text: `Category "${filterCat}" not found.\nAvailable: ${sortedCategories.join(', ')}`
-        },
-        { quoted: m }
-      );
-    }
 
     const pushName = m.pushName || 'User';
     const botUptime = formatUptime(process.uptime());
@@ -93,36 +80,39 @@ export default {
       `│ Owner: ${config.OWNER_NAME}`,
       `│ Prefix: ${prefix}`,
       `│ Mode: ${config.MODE}`,
+      `│ Font: ${sender || 'Default'}`,
       `│ Uptime: ${botUptime}`,
       `│ Commands: ${plugins.size}`,
       `╰──────────❍`
     ].join('\n');
 
-    const sections = targetCategories.map(cat => {
-      const cmds = grouped.get(cat).slice().sort();
+    const sections = sortedCategories.map(cat => {
+      const cmds = grouped.get(cat)
+        .slice()
+        .sort((a, b) => (a.command || '').localeCompare(b.command || ''));
 
-      const bodyLines = cmds
-        .map(cmd => `│ ${prefix}${cmd}`)
-        .join('\n');
+      const bodyLines = cmds.map(plugin => {
+        return `│ ${prefix}${plugin.command}${plugin.description ? ` — ${plugin.description}` : ''}`;
+      }).join('\n');
 
       return [
         `╭─┴❍「 ${toSmallCaps(cat)} 」❍`,
-        `\`\`\`${bodyLines}\`\`\``,
+        bodyLines,
         `╰─┬────❍`
       ].join('\n');
     });
 
+    const repo = config.REPO_URL || '';
+
     const fullMenu = [
       header,
       ...sections,
-      config.REPO_URL
-    ].join('\n\n');
+      repo
+    ].filter(Boolean).join('\n\n');
 
-    // JOEL XMD logo
     const logoUrl =
       'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/mydata/media/joelXbot.jpg';
 
-    // Newsletter and external preview information
     const contextInfo = {
       isForwarded: true,
       forwardingScore: 999,
@@ -134,7 +124,7 @@ export default {
       },
 
       externalAdReply: {
-        title: 'ᴊᴏᴇʟ xᴅ ʙᴏᴛ',
+        title: 'ᴊᴏᴇʟ xᴍᴅ ʙᴏᴛ',
         body: 'ᴘᴏᴡᴇʀᴇᴅ ʙʏ ʟᴏʀᴅ ᴊᴏᴇʟ',
         thumbnailUrl:
           'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/mydata/media/joelXtec.jpg',
@@ -145,45 +135,49 @@ export default {
       }
     };
 
-    // Send menu image and caption
-    if (fullMenu.length <= 1024) {
-      await sock.sendMessage(
-        from,
-        {
-          image: { url: logoUrl },
-          caption: fullMenu,
-          contextInfo
-        },
-        { quoted: m }
-      );
-    } else {
-      // Long menus: send image header, then complete command list
-      await sock.sendMessage(
-        from,
-        {
-          image: { url: logoUrl },
-          caption: header,
-          contextInfo
-        },
-        { quoted: m }
-      );
+    try {
+      if (fullMenu.length <= 1024) {
+        await sock.sendMessage(
+          from,
+          {
+            image: { url: logoUrl },
+            caption: fullMenu,
+            contextInfo
+          },
+          { quoted: m }
+        );
+      } else {
+        await sock.sendMessage(
+          from,
+          {
+            image: { url: logoUrl },
+            caption: header,
+            contextInfo
+          },
+          { quoted: m }
+        );
+
+        await sock.sendMessage(
+          from,
+          { text: [...sections, repo].filter(Boolean).join('\n\n') },
+          { quoted: m }
+        );
+      }
+    } catch (error) {
+      console.error('Menu image error:', error);
 
       await sock.sendMessage(
         from,
-        { text: [...sections, config.REPO_URL].join('\n\n') },
+        { text: fullMenu },
         { quoted: m }
       );
     }
 
-    // React after sending menu
-    await sock.sendMessage(
-      from,
-      {
-        react: {
-          text: '✅',
-          key: m.key
-        }
+    await sock.sendMessage(from, {
+      react: {
+        text: '✅',
+        key: m.key
       }
-    );
+    });
   }
 };
