@@ -20,6 +20,7 @@
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "dotenv": "^16.4.7",
+    "moment-timezone": "^0.6.0",
     "pino": "^9.6.0"
   }
 }
