@@ -12,6 +12,7 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
+import { formatForUser } from './library/fonts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -104,6 +105,31 @@ async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
   }
 }
 
+function createStyledSocket(sock, sender) {
+  return new Proxy(sock, {
+    get(target, prop, receiver) {
+      if (prop === 'sendMessage') {
+        return (jid, content, options = {}) => {
+          const { rawFont, ...baileysOptions } = options || {};
+          if (!rawFont && content && typeof content === 'object') {
+            const nextContent = { ...content };
+            if (typeof nextContent.text === 'string') {
+              nextContent.text = formatForUser(sender, nextContent.text);
+            }
+            if (typeof nextContent.caption === 'string') {
+              nextContent.caption = formatForUser(sender, nextContent.caption);
+            }
+            return target.sendMessage(jid, nextContent, baileysOptions);
+          }
+          return target.sendMessage(jid, content, baileysOptions);
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+}
+
 async function startBot() {
   if (!fs.existsSync(config.SESSION_DIR)) {
     fs.mkdirSync(config.SESSION_DIR, { recursive: true });
@@ -130,7 +156,6 @@ async function startBot() {
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
-    // Trigger pairing code as soon as WhatsApp handshake is ready
     if (qr && !sock.authState.creds.registered && !pairingRequested) {
       const cleanNumber = config.PAIRING_NUMBER.replace(/\D/g, '');
 
@@ -152,9 +177,13 @@ async function startBot() {
 
       const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
       if (ownerDigits) {
+        const ownerJid = `${ownerDigits}@s.whatsapp.net`;
         try {
-          await sock.sendMessage(`${ownerDigits}@s.whatsapp.net`, {
-            text: `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
+          await sock.sendMessage(ownerJid, {
+            text: formatForUser(
+              ownerJid,
+              `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
+            )
           });
         } catch {
           // Ignore startup DM errors
@@ -231,9 +260,11 @@ async function startBot() {
 
     if (!plugin) return;
 
+    const styledSock = createStyledSocket(sock, sender);
+
     try {
       await plugin.execute({
-        sock,
+        sock: styledSock,
         m,
         from,
         sender,
@@ -244,11 +275,12 @@ async function startBot() {
         isOwner,
         isGroup,
         config,
-        plugins
+        plugins,
+        reloadPlugins: loadPlugins
       });
     } catch (err) {
       console.error(`[ERROR] Command ${commandName}:`, err);
-      await sock.sendMessage(from, { text: `Error executing *${commandName}*` }, { quoted: m });
+      await styledSock.sendMessage(from, { text: `Error executing *${commandName}*` }, { quoted: m });
     }
   });
 }
