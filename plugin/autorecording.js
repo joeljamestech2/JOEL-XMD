@@ -17,7 +17,15 @@ function saveSettings(data) {
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
-function ensureAutoRecordingListener(sock) {
+function isAutoRecordingEnabled(config) {
+  const settings = loadSettings();
+  if (typeof settings.autorecording === 'boolean') {
+    return settings.autorecording;
+  }
+  return Boolean(config?.AUTO_RECORDING);
+}
+
+function ensureAutoRecordingListener(sock, config) {
   if (!sock?.ev || sock.ev[LISTENER_KEY]) return;
   sock.ev[LISTENER_KEY] = true;
 
@@ -28,8 +36,7 @@ function ensureAutoRecordingListener(sock) {
     const jid = msg.key.remoteJid;
     if (!jid || jid === 'status@broadcast') return;
 
-    const settings = loadSettings();
-    if (!settings.autorecording) return;
+    if (!isAutoRecordingEnabled(config)) return;
 
     try {
       await sock.sendPresenceUpdate('recording', jid);
@@ -46,8 +53,8 @@ export default {
   description: 'Show audio recording indicator automatically when receiving messages.',
   usage: 'autorecording <on|off|status>',
 
-  async execute({ sock, m, from, args, isOwner, prefix }) {
-    ensureAutoRecordingListener(sock);
+  async execute({ sock, m, from, args, isOwner, prefix, config }) {
+    ensureAutoRecordingListener(sock, config);
 
     if (!isOwner) {
       return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
@@ -68,9 +75,12 @@ export default {
       return sock.sendMessage(from, { text: 'Autorecording disabled.' }, { quoted: m });
     }
 
+    const currentState = isAutoRecordingEnabled(config);
     return sock.sendMessage(
       from,
-      { text: `Autorecording status: *${settings.autorecording ? 'ON' : 'OFF'}*\nUsage: ${prefix}autorecording on | off` },
+      {
+        text: `Autorecording status: *${currentState ? 'ON' : 'OFF'}* (Config default: *${config?.AUTO_RECORDING ? 'ON' : 'OFF'}*)\nUsage: ${prefix}autorecording on | off`
+      },
       { quoted: m }
     );
   }
