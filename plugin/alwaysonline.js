@@ -17,6 +17,14 @@ function saveSettings(data) {
   fs.writeFileSync(SETTINGS_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
+function isAlwaysOnlineEnabled(config) {
+  const settings = loadSettings();
+  if (typeof settings.alwaysonline === 'boolean') {
+    return settings.alwaysonline;
+  }
+  return Boolean(config?.ALWAYS_ONLINE);
+}
+
 function stopOnlineTimer() {
   if (globalThis.__joelAlwaysOnlineTimer) {
     clearInterval(globalThis.__joelAlwaysOnlineTimer);
@@ -24,11 +32,10 @@ function stopOnlineTimer() {
   }
 }
 
-function startOnlineTimer(sock) {
+function startOnlineTimer(sock, config) {
   stopOnlineTimer();
   const ping = async () => {
-    const settings = loadSettings();
-    if (!settings.alwaysonline) {
+    if (!isAlwaysOnlineEnabled(config)) {
       stopOnlineTimer();
       return;
     }
@@ -44,7 +51,7 @@ function startOnlineTimer(sock) {
   if (sock?.ev && !sock.ev[LISTENER_KEY]) {
     sock.ev[LISTENER_KEY] = true;
     sock.ev.on('messages.upsert', async () => {
-      if (loadSettings().alwaysonline) {
+      if (isAlwaysOnlineEnabled(config)) {
         try {
           await sock.sendPresenceUpdate('available');
         } catch {
@@ -55,6 +62,14 @@ function startOnlineTimer(sock) {
   }
 }
 
+export function initAlwaysOnline(sock, config) {
+  if (isAlwaysOnlineEnabled(config)) {
+    startOnlineTimer(sock, config);
+  } else {
+    stopOnlineTimer();
+  }
+}
+
 export default {
   command: 'alwaysonline',
   aliases: ['online'],
@@ -62,7 +77,7 @@ export default {
   description: 'Keep the bot WhatsApp presence status set to available/online.',
   usage: 'alwaysonline <on|off|status>',
 
-  async execute({ sock, m, from, args, isOwner, prefix }) {
+  async execute({ sock, m, from, args, isOwner, prefix, config }) {
     if (!isOwner) {
       return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
     }
@@ -73,7 +88,7 @@ export default {
     if (action === 'on') {
       settings.alwaysonline = true;
       saveSettings(settings);
-      startOnlineTimer(sock);
+      startOnlineTimer(sock, config);
       return sock.sendMessage(from, { text: 'Always-online enabled.' }, { quoted: m });
     }
 
@@ -85,9 +100,12 @@ export default {
       return sock.sendMessage(from, { text: 'Always-online disabled.' }, { quoted: m });
     }
 
+    const currentState = isAlwaysOnlineEnabled(config);
     return sock.sendMessage(
       from,
-      { text: `Always-online status: *${settings.alwaysonline ? 'ON' : 'OFF'}*\nUsage: ${prefix}alwaysonline on | off` },
+      {
+        text: `Always-online status: *${currentState ? 'ON' : 'OFF'}* (Config default: *${config?.ALWAYS_ONLINE ? 'ON' : 'OFF'}*)\nUsage: ${prefix}alwaysonline on | off`
+      },
       { quoted: m }
     );
   }
