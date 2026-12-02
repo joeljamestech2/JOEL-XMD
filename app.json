@@ -2,10 +2,11 @@
   "name": "JOEL-XMD",
   "description": "JOEL-XMD WhatsApp Bot developed by joeljamestech",
   "repository": "https://github.com/joeljamestech2/JOEL-XMD",
+  "logo": "https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg",
   "keywords": ["whatsapp-bot", "baileys", "joel-xmd", "joeljamestech"],
   "env": {
     "PAIRING_NUMBER": {
-      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to print the pairing code in Heroku logs.",
+      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to generate the pairing code in Heroku logs and Open App URL.",
       "required": true
     },
     "OWNER_NUMBER": {
@@ -31,6 +32,16 @@
       "description": "Bot access mode: public or private",
       "value": "public",
       "required": false
+    },
+    "AUTO_RECORDING": {
+      "description": "Show audio recording indicator automatically on incoming messages: true or false",
+      "value": "false",
+      "required": false
+    },
+    "ALWAYS_ONLINE": {
+      "description": "Keep bot WhatsApp presence set to available/online: true or false",
+      "value": "false",
+      "required": false
     }
   },
   "buildpacks": [
@@ -38,4 +49,4 @@
       "url": "heroku/nodejs"
     }
   ]
-}
+    }
