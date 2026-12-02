@@ -1,81 +1,41 @@
 {
   "name": "JOEL-XMD",
-  "description": "High performance multi-device WhatsApp bot",
-  "keywords": ["whatsapp-bot", "baileys", "JOEL-XMD"],
-  "repository": "https://github.com/joeljamestech/JOEL-XMD",
-  "stack": "container",
+  "description": "JOEL-XMD WhatsApp Bot developed by joeljamestech",
+  "repository": "https://github.com/joeljamestech2/JOEL-XMD",
+  "keywords": ["whatsapp-bot", "baileys", "joel-xmd", "joeljamestech"],
   "env": {
     "PAIRING_NUMBER": {
-      "description": "The whatsApp number where the bot deployed too",
-      "required": true,
-      "value": ""
+      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to print the pairing code in Heroku logs.",
+      "required": true
     },
     "OWNER_NUMBER": {
-      "description": "Your WhatsApp number with country code (e.g. 255781144539)",
-      "required": true,
-      "value": "255781144539"
+      "description": "Bot owner WhatsApp number (digits only, e.g. 255712345678)",
+      "required": false
     },
-    "MONGO_URL": {
-      "description": "MongoDB URL for persistent storage (recommended for Heroku)",
-      "required": false,
-      "value": ""
-    },
-    "POSTGRES_URL": {
-      "description": "PostgreSQL URL for persistent storage",
-      "required": false,
-      "value": ""
-    },
-    "MYSQL_URL": {
-      "description": "MySQL URL for persistent storage",
-      "required": false,
-      "value": ""
+    "OWNER_NAME": {
+      "description": "Bot owner name",
+      "value": "joeljamestech",
+      "required": false
     },
     "BOT_NAME": {
-      "description": "Your bot name",
-      "required": false,
-      "value": "JOEL-XMD"
+      "description": "Display name of the bot",
+      "value": "JOEL-XMD",
+      "required": false
     },
-    "BOT_OWNER": {
-      "description": "Owner display name",
-      "required": false,
-      "value": "joeljamestech"
+    "PREFIX": {
+      "description": "Command prefix",
+      "value": ".",
+      "required": false
     },
-    "PREFIXES": {
-      "description": "Command prefixes separated by comma (e.g. .,!,/)",
-      "required": false,
-      "value": "."
-    },
-    "PACKNAME": {
-      "description": "Sticker pack name",
-      "required": false,
-      "value": "JOEL-XMD"
-    },
-    "COMMAND_MODE": {
-      "description": "Bot mode: public or private",
-      "required": false,
-      "value": "private"
-    },
-    "TIMEZONE": {
-      "description": "Your timezone (e.g. Tanzania/Dodoma",
-      "required": false,
-      "value": "Tanzania/Dodoma"
-    },
-    "REMOVEBG_KEY": {
-      "description": "Remove.bg API key for background removal",
-      "required": false,
-      "value": ""
+    "MODE": {
+      "description": "Bot access mode: public or private",
+      "value": "public",
+      "required": false
     }
   },
   "buildpacks": [
-    { "url": "heroku/nodejs" },
-    { "url": "https://github.com/DuckyTeam/heroku-buildpack-imagemagick.git" },
-    { "url": "https://github.com/jonathanong/heroku-buildpack-ffmpeg-latest" },
-    { "url": "https://github.com/clhuang/heroku-buildpack-webp-binaries.git" }
-  ],
-  "formation": {
-    "web": {
-      "quantity": 1,
-      "size": "basic"
+    {
+      "url": "heroku/nodejs"
     }
-  }
+  ]
 }

@@ -1,0 +1,25 @@
+{
+  "name": "joel-xmd",
+  "version": "1.0.0",
+  "description": "JOEL-XMD WhatsApp Bot by joeljamestech",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joeljamestech2/JOEL-XMD.git"
+  },
+  "author": "joeljamestech",
+  "license": "MIT",
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "dotenv": "^16.4.7",
+    "pino": "^9.6.0"
+  }
+}
