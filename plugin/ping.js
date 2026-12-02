@@ -1,29 +1,24 @@
 export default {
   command: 'ping',
-  aliases: ['speed', 'uptime'],
-  category: 'Core',
-  description: 'Check bot response speed and system stats',
+  aliases: ['speed', 'p'],
+  category: 'general',
+  description: 'Check bot response speed and latency.',
+  usage: 'ping',
 
-  async execute({ sock, m, from, plugins }) {
+  async execute({ sock, m, from, config }) {
     const start = Date.now();
-    const sent = await sock.sendMessage(from, { text: 'Testing speed...' }, { quoted: m });
+    const sent = await sock.sendMessage(
+      from,
+      { text: `Testing ${config.BOT_NAME} speed...` },
+      { quoted: m }
+    );
     const latency = Date.now() - start;
 
-    const memMB = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
-    const up = Math.floor(process.uptime());
-
-    return sock.sendMessage(
-      from,
-      {
-        text:
-          `*PONG!*\n\n` +
-          `• Speed: ${latency} ms\n` +
-          `• Uptime: ${up}s\n` +
-          `• RAM: ${memMB} MB\n` +
-          `• Node: ${process.version}\n` +
-          `• Plugins: ${plugins.size}`,
-        edit: sent.key
-      }
-    );
+    const resultText = `*${config.BOT_NAME} Pong!*\nLatency: ${latency} ms`;
+    try {
+      await sock.sendMessage(from, { text: resultText, edit: sent.key });
+    } catch {
+      await sock.sendMessage(from, { text: resultText }, { quoted: m });
+    }
   }
 };
