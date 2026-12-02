@@ -125,9 +125,6 @@ const FONT_MAPS = Object.fromEntries(
   Object.entries(FONT_DEFS).map(([key, def]) => [key, buildCharMap(def)])
 );
 
-/**
- * Normalize a user-supplied style key (e.g. "Small Caps" -> "smallcaps").
- */
 export function normalizeStyle(style = '') {
   return String(style).trim().toLowerCase().replace(/[\s_-]+/g, '');
 }
@@ -143,10 +140,6 @@ export function getFontList() {
   }));
 }
 
-/**
- * Convert text into the selected font style.
- * By default, URLs (http/https) and @mentions are left untouched so links stay clickable.
- */
 export function applyFont(text, style = 'normal', { preserveTokens = true } = {}) {
   const input = String(text ?? '');
   const key = normalizeStyle(style);
@@ -161,7 +154,6 @@ export function applyFont(text, style = 'normal', { preserveTokens = true } = {}
     return transformSegment(input);
   }
 
-  // Keep URLs and @mentions unchanged
   const tokenRegex = /(https?:\/\/\S+|@\d+)/g;
   return input
     .split(tokenRegex)
@@ -169,9 +161,6 @@ export function applyFont(text, style = 'normal', { preserveTokens = true } = {}
     .join('');
 }
 
-/**
- * Generate a formatted preview list of all available fonts.
- */
 export function previewFonts(sample = 'JOEL-XMD Bot 123') {
   return getFontList()
     .map(({ key }, i) => `${i + 1}. *${key}* → ${applyFont(sample, key)}`)
@@ -185,15 +174,15 @@ const STORE_PATH = path.resolve('data', 'fonts.json');
 function readStore() {
   try {
     if (!fs.existsSync(STORE_PATH)) {
-      return { defaultFont: 'smallcaps', users: {} };
+      return { defaultFont: 'normal', users: {} };
     }
     const parsed = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
     return {
-      defaultFont: isValidFont(parsed.defaultFont) ? normalizeStyle(parsed.defaultFont) : 'smallcaps',
+      defaultFont: isValidFont(parsed.defaultFont) ? normalizeStyle(parsed.defaultFont) : 'normal',
       users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
     };
   } catch {
-    return { defaultFont: 'smallcaps', users: {} };
+    return { defaultFont: 'normal', users: {} };
   }
 }
 
@@ -232,4 +221,4 @@ export function setUserFont(jid, style) {
 
 export function formatForUser(jid, text, options) {
   return applyFont(text, getUserFont(jid), options);
-    }
+}
