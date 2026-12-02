@@ -1,7 +1,7 @@
 const API_URL = 'https://joelxmd.vercel.app/api/images/random-pics?category=rose';
 
 export default {
-  command: 'rose',
+  command: 'rosepic',
   aliases: ['rosepic'],
   category: 'random pic',
   description: 'Fetch a random Rose picture.',
