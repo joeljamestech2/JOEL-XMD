@@ -1,4 +1,3 @@
-
 const SMALL_CAPS_MAP = {
   a: 'ᴀ', b: 'ʙ', c: 'ᴄ', d: 'ᴅ', e: 'ᴇ', f: 'ғ', g: 'ɢ',
   h: 'ʜ', i: 'ɪ', j: 'ᴊ', k: 'ᴋ', l: 'ʟ', m: 'ᴍ', n: 'ɴ',
@@ -50,10 +49,17 @@ export default {
   category: 'Core',
   description: 'Display all loaded bot commands grouped by category',
 
-  async execute({ sock, m, from, sender, prefix, config, plugins }) {
+  async execute({ sock, m, from, prefix, config, plugins }) {
+    const uniquePlugins = new Map();
+    for (const plugin of plugins.values()) {
+      if (plugin?.command && !uniquePlugins.has(plugin.command.toLowerCase())) {
+        uniquePlugins.set(plugin.command.toLowerCase(), plugin);
+      }
+    }
+
     const grouped = new Map();
 
-    for (const plugin of plugins.values()) {
+    for (const plugin of uniquePlugins.values()) {
       const cat = (plugin.category || 'General').toLowerCase();
 
       if (!grouped.has(cat)) {
@@ -80,9 +86,8 @@ export default {
       `│ Owner: ${config.OWNER_NAME}`,
       `│ Prefix: ${prefix}`,
       `│ Mode: ${config.MODE}`,
-      `│ Font: ${sender || 'Default'}`,
       `│ Uptime: ${botUptime}`,
-      `│ Commands: ${plugins.size}`,
+      `│ Commands: ${uniquePlugins.size}`,
       `╰──────────❍`
     ].join('\n');
 
@@ -91,9 +96,9 @@ export default {
         .slice()
         .sort((a, b) => (a.command || '').localeCompare(b.command || ''));
 
-      const bodyLines = cmds.map(plugin => {
-        return `│ ${prefix}${plugin.command}${plugin.description ? ` — ${plugin.description}` : ''}`;
-      }).join('\n');
+      const bodyLines = cmds
+        .map(plugin => `│ ${prefix}${plugin.command}`)
+        .join('\n');
 
       return [
         `╭─┴❍「 ${toSmallCaps(cat)} 」❍`,
@@ -111,14 +116,14 @@ export default {
     ].filter(Boolean).join('\n\n');
 
     const logoUrl =
-      'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/mydata/media/joelXbot.jpg';
+      'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
 
     const contextInfo = {
       isForwarded: true,
       forwardingScore: 999,
 
       forwardedNewsletterMessageInfo: {
-        newsletterJid: '120363317462952356@newsletter',
+        newsletterJid: '120363414778680194@newsletter',
         newsletterName: 'ᴊᴏᴇʟ xᴍᴅ ʙᴏᴛ',
         serverMessageId: -1
       },
@@ -126,8 +131,7 @@ export default {
       externalAdReply: {
         title: 'ᴊᴏᴇʟ xᴍᴅ ʙᴏᴛ',
         body: 'ᴘᴏᴡᴇʀᴇᴅ ʙʏ ʟᴏʀᴅ ᴊᴏᴇʟ',
-        thumbnailUrl:
-          'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/mydata/media/joelXtec.jpg',
+        thumbnailUrl: logoUrl,
         sourceUrl:
           'https://whatsapp.com/channel/0029Vak2PevK0IBh2pKJPp2K',
         mediaType: 1,
@@ -144,7 +148,7 @@ export default {
             caption: fullMenu,
             contextInfo
           },
-          { quoted: m }
+          { quoted: m, rawFont: true }
         );
       } else {
         await sock.sendMessage(
@@ -154,13 +158,13 @@ export default {
             caption: header,
             contextInfo
           },
-          { quoted: m }
+          { quoted: m, rawFont: true }
         );
 
         await sock.sendMessage(
           from,
           { text: [...sections, repo].filter(Boolean).join('\n\n') },
-          { quoted: m }
+          { quoted: m, rawFont: true }
         );
       }
     } catch (error) {
@@ -169,15 +173,19 @@ export default {
       await sock.sendMessage(
         from,
         { text: fullMenu },
-        { quoted: m }
+        { quoted: m, rawFont: true }
       );
     }
 
-    await sock.sendMessage(from, {
-      react: {
-        text: '✅',
-        key: m.key
-      }
-    });
+    try {
+      await sock.sendMessage(from, {
+        react: {
+          text: '✅',
+          key: m.key
+        }
+      });
+    } catch {
+      // Ignore reaction errors
+    }
   }
 };
