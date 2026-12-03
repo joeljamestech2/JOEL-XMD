@@ -23,6 +23,7 @@ export default {
   PREFIX: process.env.PREFIX || '.',
   MODE: (process.env.MODE || 'public').toLowerCase(),
   AUTO_RECORDING: parseBooleanEnv(process.env.AUTO_RECORDING, false),
+  AUTO_TYPING: parseBooleanEnv(process.env.AUTO_TYPING, false),
   ALWAYS_ONLINE: parseBooleanEnv(process.env.ALWAYS_ONLINE, true),
   AUTO_STATUS_VIEW: parseBooleanEnv(process.env.AUTO_STATUS_VIEW, false),
   AUTO_STATUS_REACT: parseBooleanEnv(process.env.AUTO_STATUS_REACT, false),
