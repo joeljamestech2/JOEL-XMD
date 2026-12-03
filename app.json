@@ -6,11 +6,11 @@
   "keywords": ["whatsapp-bot", "baileys", "joel-xmd", "joeljamestech"],
   "env": {
     "SESSION_ID": {
-      "description": "Your JOEL-XMD Session ID (starts with JOEL~XMD& or MEGA link). Recommended for instant deployment without pairing code.",
+      "description": "Your JOEL-XMD session ID (starts with JOEL-XMD~ or JOEL~XMD&) generated from the pairing web app.",
       "required": false
     },
     "PAIRING_NUMBER": {
-      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to generate pairing code if SESSION_ID is not set.",
+      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Only needed if SESSION_ID is not provided.",
       "required": false
     },
     "OWNER_NUMBER": {
@@ -20,11 +20,6 @@
     "OWNER_NAME": {
       "description": "Bot owner name",
       "value": "joeljamestech",
-      "required": false
-    },
-    "BOT_NAME": {
-      "description": "Display name of the bot",
-      "value": "JOEL-XMD",
       "required": false
     },
     "PREFIX": {
@@ -37,19 +32,34 @@
       "value": "public",
       "required": false
     },
-    "AUTO_TYPING": {
-      "description": "Show composing/typing indicator automatically on incoming messages: true or false",
-      "value": "true",
-      "required": false
-    },
     "AUTO_RECORDING": {
       "description": "Show audio recording indicator automatically on incoming messages: true or false",
+      "value": "false",
+      "required": false
+    },
+    "AUTO_TYPING": {
+      "description": "Show typing indicator automatically: true or false",
       "value": "false",
       "required": false
     },
     "ALWAYS_ONLINE": {
       "description": "Keep bot WhatsApp presence set to available/online: true or false",
       "value": "true",
+      "required": false
+    },
+    "AUTO_STATUS_VIEW": {
+      "description": "Automatically view WhatsApp status updates: true or false",
+      "value": "false",
+      "required": false
+    },
+    "AUTO_STATUS_REACT": {
+      "description": "Automatically react to WhatsApp statuses and channels: true or false",
+      "value": "false",
+      "required": false
+    },
+    "AUTO_STATUS_REACT_EMOJI": {
+      "description": "Emoji used when AUTO_STATUS_REACT is enabled",
+      "value": "🐶",
       "required": false
     }
   },
@@ -58,4 +68,4 @@
       "url": "heroku/nodejs"
     }
   ]
-    }
+}
