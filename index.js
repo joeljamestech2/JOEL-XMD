@@ -65,9 +65,9 @@ function unwrapMessage(msg) {
   return m;
 }
 
-// Helper to restore session from SESSION_ID (JOEL~XMD& / MEGA / base64)
+// Helper to restore session from SESSION_ID (JOEL-XMD~ / JOEL~XMD& / MEGA / base64)
 async function restoreSessionFromId() {
-  const sessionId = config.SESSION_ID;
+  const sessionId = (process.env.SESSION_ID || config.SESSION_ID || '').trim();
   if (!sessionId) return;
 
   if (!fs.existsSync(config.SESSION_DIR)) {
@@ -78,42 +78,46 @@ async function restoreSessionFromId() {
   if (fs.existsSync(credsPath)) return; // Session already restored/exists
 
   try {
-    console.log('[SESSION] Restoring session from SESSION_ID (JOEL~XMD&)...');
-    let cleanId = sessionId.trim();
-    if (cleanId.startsWith('JOEL~XMD&')) {
-      cleanId = cleanId.replace('JOEL~XMD&', '');
+    console.log('[SESSION] Restoring session from SESSION_ID...');
+    let cleanId = sessionId;
+
+    if (cleanId.startsWith('JOEL-XMD~')) {
+      cleanId = cleanId.slice('JOEL-XMD~'.length).trim();
+    } else if (cleanId.startsWith('JOEL~XMD&')) {
+      cleanId = cleanId.slice('JOEL~XMD&'.length).trim();
     }
 
-    if (cleanId.includes('mega.nz') || cleanId.length > 15) {
-      let megaUrl = cleanId;
-      if (!megaUrl.startsWith('http')) {
-        megaUrl = `https://mega.nz/file/${cleanId}`;
+    // Try base64 decode first (standard for JOEL-XMD~ session strings)
+    try {
+      const decoded = Buffer.from(cleanId, 'base64').toString('utf8');
+      const parsed = JSON.parse(decoded);
+      if (parsed && typeof parsed === 'object') {
+        const credsPayload = parsed.creds && typeof parsed.creds === 'object' ? parsed.creds : parsed;
+        fs.writeFileSync(credsPath, JSON.stringify(credsPayload, null, 2));
+        console.log('[SESSION] Successfully restored session from base64 SESSION_ID!');
+        return;
       }
+    } catch {
+      // Not valid base64 JSON; check MEGA or raw string below
+    }
+
+    // Try MEGA link/ID if applicable
+    if (cleanId.includes('mega.nz')) {
       try {
-        const file = File.fromURL(megaUrl);
+        const file = File.fromURL(cleanId);
         await file.loadAttributes();
         const data = await file.downloadBuffer();
         fs.writeFileSync(credsPath, data);
         console.log('[SESSION] Successfully restored session from MEGA!');
         return;
       } catch (megaErr) {
-        console.warn('[SESSION] Mega download fallback failed, trying string/base64:', megaErr.message);
+        console.warn('[SESSION] Mega download fallback failed:', megaErr.message);
       }
     }
 
-    try {
-      const decoded = Buffer.from(cleanId, 'base64').toString('utf8');
-      const parsed = JSON.parse(decoded);
-      if (parsed.creds) {
-        fs.writeFileSync(credsPath, JSON.stringify(parsed.creds, null, 2));
-      } else {
-        fs.writeFileSync(credsPath, decoded);
-      }
-      console.log('[SESSION] Successfully restored session from base64 SESSION_ID!');
-    } catch {
-      fs.writeFileSync(credsPath, cleanId);
-      console.log('[SESSION] Written SESSION_ID to creds.json');
-    }
+    // Fallback: write raw string directly to creds.json
+    fs.writeFileSync(credsPath, cleanId);
+    console.log('[SESSION] Written SESSION_ID to creds.json');
   } catch (err) {
     console.error('[SESSION ERROR] Failed to restore session from SESSION_ID:', err);
   }
@@ -144,8 +148,8 @@ http
     let output = `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n`;
     output += `Repo: ${config.REPO_URL}\n`;
     output += `Status: ${botStatus}\n`;
-    if (config.SESSION_ID) {
-      output += `Session ID Active: JOEL~XMD&...\n`;
+    if (process.env.SESSION_ID || config.SESSION_ID) {
+      output += `Session ID: Active\n`;
     }
     if (currentPairingCode) {
       output += `\nPAIRING CODE: ${currentPairingCode}\n`;
@@ -226,7 +230,8 @@ function createStyledSocket(sock, sender) {
   return new Proxy(sock, {
     get(target, prop, receiver) {
       if (prop === 'reactToChannel') {
-        return (jid, messageKey, emoji) => reactToChannel(target, jid, messageKey, emoji || config.AUTO_STATUS_REACT_EMOJI || '🐶');
+        return (jid, messageKey, emoji) =>
+          reactToChannel(target, jid, messageKey, emoji || config.AUTO_STATUS_REACT_EMOJI || '🐶');
       }
       if (prop === 'sendMessage') {
         return (jid, content, options = {}) => {
@@ -263,7 +268,9 @@ async function followChannelsQuietly(sock) {
 }
 
 async function startBot() {
-  // Restore session from SESSION_ID (JOEL~XMD& / MEGA) if provided
+  const hasSessionId = Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim());
+
+  // Restore session from SESSION_ID if provided
   await restoreSessionFromId();
 
   if (!fs.existsSync(config.SESSION_DIR)) {
@@ -295,7 +302,7 @@ async function startBot() {
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && !sock.authState.creds.registered && !pairingRequested && !config.SESSION_ID) {
+    if (qr && !sock.authState.creds.registered && !pairingRequested && !hasSessionId) {
       const cleanNumber = config.PAIRING_NUMBER.replace(/\D/g, '');
 
       if (!cleanNumber) {
@@ -317,16 +324,21 @@ async function startBot() {
       // Quietly follow configured WhatsApp channels
       await followChannelsQuietly(sock);
 
-      const botJid = sock.user?.id ? sock.user.id.split(':')[0] + '@s.whatsapp.net' : (config.OWNER_NUMBER ? config.OWNER_NUMBER.replace(/\D/g, '') + '@s.whatsapp.net' : null);
+      const botJid = sock.user?.id
+        ? sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        : config.OWNER_NUMBER
+          ? config.OWNER_NUMBER.replace(/\D/g, '') + '@s.whatsapp.net'
+          : null;
+
       if (botJid) {
         const startupCaption = formatForUser(
           botJid,
           `╭─❍「 ${config.BOT_NAME} 」❍\n` +
-          `│ *👑 mode: ${config.MODE}\n` +
-          `│ *👑 prefix: ${config.PREFIX}\n` +
-          `│ *💸 status: connected\n` +
-          `│ *🌟 theme: joelXtech\n` +
-          `╰─────❍`
+            `│ *👑 mode: ${config.MODE}\n` +
+            `│ *👑 prefix: ${config.PREFIX}\n` +
+            `│ *💸 status: connected\n` +
+            `│ *🌟 theme: joelXtech\n` +
+            `╰─────❍`
         );
 
         try {
