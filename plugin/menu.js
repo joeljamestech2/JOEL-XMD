@@ -5,6 +5,8 @@ const SMALL_CAPS_MAP = {
   v: 'ᴠ', w: 'ᴡ', x: 'x', y: 'ʏ', z: 'ᴢ'
 };
 
+const readmore = '\u200b'.repeat(4001);
+
 function toSmallCaps(text) {
   return String(text)
     .toLowerCase()
@@ -78,18 +80,20 @@ export default {
     const pushName = m.pushName || 'User';
     const botUptime = formatUptime(process.uptime());
     const timewisher = getTimeWish();
+    const joel = prefix;
 
-    const header = [
-      `╭─❍「 *${config.BOT_NAME}* 」❍`,
-      `│ ${timewisher}`,
-      `│ User: ${pushName}`,
-      `│ Owner: ${config.OWNER_NAME}`,
-      `│ Prefix: ${prefix}`,
-      `│ Mode: ${config.MODE}`,
-      `│ Uptime: ${botUptime}`,
-      `│ Commands: ${uniquePlugins.size}`,
-      `╰──────────❍`
-    ].join('\n');
+    const caption = `
+\`\`\`╭──❍「JOEL XMD BOT」❍\`\`\`
+\`\`\`│ ✨ Hi! 👋\`\`\`
+\`\`\`│ 🏷️ Name : ${pushName}\`\`\`
+\`\`\`│ 🎉 ${timewisher}\`\`\` 
+\`\`\`╰─┬────❍\`\`\`
+\`\`\`╭─┴❍「BOT STATUS」❍\`\`\`
+\`\`\`│ *👑 mode: ${config.MODE}\`\`\`
+\`\`\`│ *👑 prefix: ${joel}\`\`\`
+\`\`\`│ *💸 uptime: ${botUptime}\`\`\`
+\`\`\`│ *🌟 theme: joelXtech\`\`\`
+\`\`\`╰─┬────❍\`\`\`${readmore}`;
 
     const sections = sortedCategories.map(cat => {
       const cmds = grouped.get(cat)
@@ -97,20 +101,20 @@ export default {
         .sort((a, b) => (a.command || '').localeCompare(b.command || ''));
 
       const bodyLines = cmds
-        .map(plugin => `│ ${prefix}${plugin.command}`)
+        .map(plugin => `\`\`\`│${joel} ${plugin.command}\`\`\``)
         .join('\n');
 
       return [
-        `╭─┴❍「 ${toSmallCaps(cat)} 」❍`,
+        `\`\`\`╭─┴❍「 ${toSmallCaps(cat)} 」❍\`\`\``,
         bodyLines,
-        `╰─┬────❍`
+        `\`\`\`╰─┬────❍\`\`\``
       ].join('\n');
     });
 
-    const repo = config.REPO_URL || '';
+    const repo = config.REPOURL || 'ᴘᴏᴡᴇʀᴇᴅ ʙʏ ʟᴏʀᴅ ᴊᴏᴇʟ';
 
     const fullMenu = [
-      header,
+      caption,
       ...sections,
       repo
     ].filter(Boolean).join('\n\n');
@@ -133,46 +137,31 @@ export default {
         body: 'ᴘᴏᴡᴇʀᴇᴅ ʙʏ ʟᴏʀᴅ ᴊᴏᴇʟ',
         thumbnailUrl: logoUrl,
         sourceUrl:
-          'https://whatsapp.com/channel/0029Vak2PevK0IBh2pKJPp2K',
+          'https://whatsapp.com/channel/0029Vb9ZFRc7z4kXfdUKPw1y',
         mediaType: 1,
-        renderLargerThumbnail: true
+        renderLargerThumbnail: false
       }
     };
 
     try {
-      if (fullMenu.length <= 1024) {
-        await sock.sendMessage(
-          from,
-          {
-            image: { url: logoUrl },
-            caption: fullMenu,
-            contextInfo
-          },
-          { quoted: m, rawFont: true }
-        );
-      } else {
-        await sock.sendMessage(
-          from,
-          {
-            image: { url: logoUrl },
-            caption: header,
-            contextInfo
-          },
-          { quoted: m, rawFont: true }
-        );
-
-        await sock.sendMessage(
-          from,
-          { text: [...sections, repo].filter(Boolean).join('\n\n') },
-          { quoted: m, rawFont: true }
-        );
-      }
+      await sock.sendMessage(
+        from,
+        {
+          image: { url: logoUrl },
+          caption: fullMenu,
+          contextInfo
+        },
+        { quoted: m, rawFont: true }
+      );
     } catch (error) {
       console.error('Menu image error:', error);
 
       await sock.sendMessage(
         from,
-        { text: fullMenu },
+        {
+          text: fullMenu,
+          contextInfo
+        },
         { quoted: m, rawFont: true }
       );
     }
