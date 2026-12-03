@@ -4,7 +4,6 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import pino from 'pino';
 import { Boom } from '@hapi/boom';
-import { File } from 'megajs';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -13,10 +12,25 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
+import { restoreSession } from './sessionManager.js';
 import { formatForUser } from './library/fonts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Filter noisy libsignal Bad MAC / stale session warnings from console.error
+const origConsoleError = console.error;
+console.error = (...args) => {
+  const first = String(args[0] || '');
+  if (
+    first.includes('Session error:Error: Bad MAC') ||
+    first.includes('Failed to decrypt message with any known session') ||
+    first.includes('Closing stale open session')
+  ) {
+    return;
+  }
+  origConsoleError(...args);
+};
 
 const logger = pino({ level: 'silent' });
 const PORT = process.env.PORT || 3000;
@@ -38,8 +52,16 @@ const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
 let botStatus = 'Starting JOEL-XMD...';
 let currentPairingCode = '';
 
-// In-Memory Message Store for getMessage (fixes Baileys message retry/decryption failures)
+// In-Memory Message Store for getMessage & msgRetryCounterCache
 const msgStore = new Map();
+const retryStore = new Map();
+
+const msgRetryCounterCache = {
+  get: (key) => retryStore.get(key),
+  set: (key, value) => retryStore.set(key, value),
+  del: (key) => retryStore.delete(key),
+  flushAll: () => retryStore.clear()
+};
 
 function storeMessage(m) {
   if (m && m.key && m.key.id) {
@@ -63,64 +85,6 @@ function unwrapMessage(msg) {
   if (m.viewOnceMessageV2Extension) m = m.viewOnceMessageV2Extension.message;
   if (m.documentWithCaptionMessage) m = m.documentWithCaptionMessage.message;
   return m;
-}
-
-// Helper to restore session from SESSION_ID (JOEL-XMD~ / JOEL~XMD& / MEGA / base64)
-async function restoreSessionFromId() {
-  const sessionId = (process.env.SESSION_ID || config.SESSION_ID || '').trim();
-  if (!sessionId) return;
-
-  if (!fs.existsSync(config.SESSION_DIR)) {
-    fs.mkdirSync(config.SESSION_DIR, { recursive: true });
-  }
-
-  const credsPath = path.join(config.SESSION_DIR, 'creds.json');
-  if (fs.existsSync(credsPath)) return; // Session already restored/exists
-
-  try {
-    console.log('[SESSION] Restoring session from SESSION_ID...');
-    let cleanId = sessionId;
-
-    if (cleanId.startsWith('JOEL-XMD~')) {
-      cleanId = cleanId.slice('JOEL-XMD~'.length).trim();
-    } else if (cleanId.startsWith('JOEL~XMD&')) {
-      cleanId = cleanId.slice('JOEL~XMD&'.length).trim();
-    }
-
-    // Try base64 decode first (standard for JOEL-XMD~ session strings)
-    try {
-      const decoded = Buffer.from(cleanId, 'base64').toString('utf8');
-      const parsed = JSON.parse(decoded);
-      if (parsed && typeof parsed === 'object') {
-        const credsPayload = parsed.creds && typeof parsed.creds === 'object' ? parsed.creds : parsed;
-        fs.writeFileSync(credsPath, JSON.stringify(credsPayload, null, 2));
-        console.log('[SESSION] Successfully restored session from base64 SESSION_ID!');
-        return;
-      }
-    } catch {
-      // Not valid base64 JSON; check MEGA or raw string below
-    }
-
-    // Try MEGA link/ID if applicable
-    if (cleanId.includes('mega.nz')) {
-      try {
-        const file = File.fromURL(cleanId);
-        await file.loadAttributes();
-        const data = await file.downloadBuffer();
-        fs.writeFileSync(credsPath, data);
-        console.log('[SESSION] Successfully restored session from MEGA!');
-        return;
-      } catch (megaErr) {
-        console.warn('[SESSION] Mega download fallback failed:', megaErr.message);
-      }
-    }
-
-    // Fallback: write raw string directly to creds.json
-    fs.writeFileSync(credsPath, cleanId);
-    console.log('[SESSION] Written SESSION_ID to creds.json');
-  } catch (err) {
-    console.error('[SESSION ERROR] Failed to restore session from SESSION_ID:', err);
-  }
 }
 
 // Helper to react on WhatsApp channels / newsletters
@@ -270,8 +234,14 @@ async function followChannelsQuietly(sock) {
 async function startBot() {
   const hasSessionId = Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim());
 
-  // Restore session from SESSION_ID if provided
-  await restoreSessionFromId();
+  // Restore session files from SESSION_ID if configured
+  if (hasSessionId) {
+    try {
+      await restoreSession();
+    } catch (err) {
+      console.error('[SESSION ERROR] Failed to restore session:', err);
+    }
+  }
 
   if (!fs.existsSync(config.SESSION_DIR)) {
     fs.mkdirSync(config.SESSION_DIR, { recursive: true });
@@ -290,6 +260,7 @@ async function startBot() {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
+    msgRetryCounterCache,
     getMessage: async (key) => {
       const stored = msgStore.get(key.id);
       if (stored) return stored.message;
