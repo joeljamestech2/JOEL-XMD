@@ -1,3 +1,7 @@
+const THUMBNAIL_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 export default {
   command: 'allcmds',
   aliases: ['cmdlist', 'commands'],
@@ -23,17 +27,49 @@ export default {
       );
     }
 
+    const botName = config?.BOT_NAME || 'JOEL-XMD';
+    const developer = config?.DEVELOPER || 'joeljamestech';
+    const repoUrl = config?.REPO_URL || 'https://github.com/joeljamestech2/JOEL-XMD';
+
     const lines = [
-      `*${config.BOT_NAME} All Commands (${list.length})*`,
-      filter ? `Filter: ${filter}` : 'Showing all loaded commands',
+      `╭─❍「 ${botName} COMMANDS 」❍`,
+      `│ *📦 total: ${list.length}`,
+      `│ *🔍 filter: ${filter || 'all'}`,
+      `│ *👑 prefix: ${prefix}`,
+      `╰─────❍`,
       ''
     ];
 
     for (const p of list) {
       const cat = (p.category || 'general').toLowerCase();
-      lines.push(`• ${prefix}${p.command} [${cat}]`);
+      lines.push(`│ • ${prefix}${p.command} [${cat}]`);
     }
 
-    return sock.sendMessage(from, { text: lines.join('\n') }, { quoted: m, rawFont: true });
+    lines.push('╰─────❍');
+
+    return sock.sendMessage(
+      from,
+      {
+        text: lines.join('\n'),
+        contextInfo: {
+          forwardingScore: 999,
+          isForwarded: true,
+          forwardedNewsletterMessageInfo: {
+            newsletterJid: FORWARDED_NEWSLETTER_JID,
+            newsletterName: botName,
+            serverMessageId: 1
+          },
+          externalAdReply: {
+            title: `${botName} — ALL COMMANDS (${list.length})`,
+            body: `Developer: ${developer}`,
+            thumbnailUrl: THUMBNAIL_URL,
+            sourceUrl: repoUrl,
+            mediaType: 1,
+            renderLargerThumbnail: true
+          }
+        }
+      },
+      { quoted: m, rawFont: true }
+    );
   }
 };
