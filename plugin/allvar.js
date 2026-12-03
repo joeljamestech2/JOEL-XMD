@@ -4,6 +4,10 @@ import path from 'path';
 const SETTINGS_FILE = path.resolve(process.cwd(), 'owner_settings.json');
 const EDITABLE_KEYS = new Set(['BOT_NAME', 'OWNER_NAME', 'PREFIX', 'MODE']);
 
+const THUMBNAIL_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 function loadSettings() {
   try {
     if (!fs.existsSync(SETTINGS_FILE)) return {};
@@ -29,6 +33,10 @@ export default {
       return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
     }
 
+    const botName = config?.BOT_NAME || 'JOEL-XMD';
+    const developer = config?.DEVELOPER || 'joeljamestech';
+    const repoUrl = config?.REPO_URL || 'https://github.com/joeljamestech2/JOEL-XMD';
+
     const action = (args[0] || '').toLowerCase();
     if (action === 'set') {
       const key = (args[1] || '').toUpperCase();
@@ -53,40 +61,89 @@ export default {
       settings.vars = { ...(settings.vars || {}), [key]: nextVal };
       saveSettings(settings);
 
+      const updateText = [
+        `╭─❍「 ${botName} CONFIG UPDATED 」❍`,
+        `│ *⚙️ key: ${key}`,
+        `│ *✅ value: ${nextVal}`,
+        `╰─────❍`
+      ].join('\n');
+
       return sock.sendMessage(
         from,
-        { text: `Updated ${key} = ${nextVal}` },
+        {
+          text: updateText,
+          contextInfo: {
+            forwardingScore: 999,
+            isForwarded: true,
+            forwardedNewsletterMessageInfo: {
+              newsletterJid: FORWARDED_NEWSLETTER_JID,
+              newsletterName: botName,
+              serverMessageId: 1
+            },
+            externalAdReply: {
+              title: `${botName} — CONFIG UPDATED`,
+              body: `Developer: ${developer}`,
+              thumbnailUrl: THUMBNAIL_URL,
+              sourceUrl: repoUrl,
+              mediaType: 1,
+              renderLargerThumbnail: true
+            }
+          }
+        },
         { quoted: m, rawFont: true }
       );
     }
 
     const settings = loadSettings();
     const lines = [
-      `*${config.BOT_NAME} Variables*`,
+      `╭─❍「 ${botName} VARIABLES 」❍`,
+      `│ *🤖 bot name: ${botName}`,
+      `│ *👑 owner name: ${config.OWNER_NAME}`,
+      `│ *📞 owner number: ${config.OWNER_NUMBER || 'Not set'}`,
+      `│ *🔗 pairing number: ${config.PAIRING_NUMBER || 'Not set'}`,
+      `│ *⌨️ prefix: ${config.PREFIX}`,
+      `│ *🌐 mode: ${config.MODE}`,
+      `│ *📂 session dir: ${config.SESSION_DIR || './session'}`,
+      `│ *🔑 gemini api key: ${process.env.GEMINI_API_KEY ? 'Configured (hidden)' : 'Not set'}`,
+      `╰─────❍`,
       '',
-      `BOT_NAME: ${config.BOT_NAME}`,
-      `OWNER_NAME: ${config.OWNER_NAME}`,
-      `OWNER_NUMBER: ${config.OWNER_NUMBER || 'Not set'}`,
-      `PAIRING_NUMBER: ${config.PAIRING_NUMBER || 'Not set'}`,
-      `PREFIX: ${config.PREFIX}`,
-      `MODE: ${config.MODE}`,
-      `SESSION_DIR: ${config.SESSION_DIR || './session'}`,
-      `GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? 'Configured (hidden)' : 'Not set'}`,
-      '',
-      `*Automation Toggles*`,
-      `ANTICALL: ${String(settings.anticall || 'off').toUpperCase()}`,
-      `AUTOBIO: ${settings.autobio ? 'ON' : 'OFF'}`,
-      `AUTOTYPING: ${settings.autotyping ? 'ON' : 'OFF'}`,
-      `AUTORECORDING: ${settings.autorecording ? 'ON' : 'OFF'}`,
-      `AUTOSTATUS_LIKE: ${settings.autostatusLike ? 'ON' : 'OFF'}`,
-      `ALWAYSONLINE: ${settings.alwaysonline ? 'ON' : 'OFF'}`,
-      `AUTOREAD: ${settings.autoread ? 'ON' : 'OFF'}`,
-      `AUTOSVIEW: ${settings.autosview ? 'ON' : 'OFF'}`,
-      `ANTIDELETE: ${String(settings.antidelete || 'off').toUpperCase()}`,
-      '',
-      `Edit runtime config: ${prefix}allvar set <KEY> <VALUE>`
+      `╭─❍「 AUTOMATION TOGGLES 」❍`,
+      `│ *📵 anticall: ${String(settings.anticall || 'off').toUpperCase()}`,
+      `│ *📝 autobio: ${settings.autobio ? 'ON' : 'OFF'}`,
+      `│ *✍️ autotyping: ${settings.autotyping ? 'ON' : 'OFF'}`,
+      `│ *🎙️ autorecording: ${settings.autorecording ? 'ON' : 'OFF'}`,
+      `│ *❤️ autostatus like: ${settings.autostatusLike ? 'ON' : 'OFF'}`,
+      `│ *🟢 always online: ${settings.alwaysonline ? 'ON' : 'OFF'}`,
+      `│ *👁️ autoread: ${settings.autoread ? 'ON' : 'OFF'}`,
+      `│ *👀 autosview: ${settings.autosview ? 'ON' : 'OFF'}`,
+      `│ *🗑️ antidelete: ${String(settings.antidelete || 'off').toUpperCase()}`,
+      `╰─────❍`,
+      `> *Edit runtime config:* ${prefix}allvar set <KEY> <VALUE>`
     ];
 
-    return sock.sendMessage(from, { text: lines.join('\n') }, { quoted: m, rawFont: true });
+    return sock.sendMessage(
+      from,
+      {
+        text: lines.join('\n'),
+        contextInfo: {
+          forwardingScore: 999,
+          isForwarded: true,
+          forwardedNewsletterMessageInfo: {
+            newsletterJid: FORWARDED_NEWSLETTER_JID,
+            newsletterName: botName,
+            serverMessageId: 1
+          },
+          externalAdReply: {
+            title: `${botName} — ALL VARIABLES`,
+            body: `Developer: ${developer}`,
+            thumbnailUrl: THUMBNAIL_URL,
+            sourceUrl: repoUrl,
+            mediaType: 1,
+            renderLargerThumbnail: true
+          }
+        }
+      },
+      { quoted: m, rawFont: true }
+    );
   }
 };
