@@ -4,6 +4,11 @@ import path from 'path';
 const SETTINGS_FILE = path.resolve(process.cwd(), 'group_settings.json');
 const attachedSockets = new WeakSet();
 
+const FALLBACK_THUMBNAIL_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+const REPO_URL = 'https://github.com/joeljamestech2/JOEL-XMD';
+
 function loadAllSettings() {
   try {
     if (!fs.existsSync(SETTINGS_FILE)) return {};
@@ -35,9 +40,25 @@ function isAdminInGroup(participants, jid, alt = '') {
   return Boolean(p && (p.admin === 'admin' || p.admin === 'superadmin'));
 }
 
-function ensureWelcomeListener(sock) {
+async function getMemberDpUrl(sock, userJid, groupJid) {
+  try {
+    return await sock.profilePictureUrl(userJid, 'image');
+  } catch {
+    try {
+      return await sock.profilePictureUrl(groupJid, 'image');
+    } catch {
+      return FALLBACK_THUMBNAIL_URL;
+    }
+  }
+}
+
+function ensureWelcomeListener(sock, config) {
   if (attachedSockets.has(sock)) return;
   attachedSockets.add(sock);
+
+  const botName = config?.BOT_NAME || 'JOEL-XMD';
+  const developer = config?.DEVELOPER || 'joeljamestech';
+  const repoUrl = config?.REPO_URL || REPO_URL;
 
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
     const all = loadAllSettings();
@@ -50,24 +71,86 @@ function ensureWelcomeListener(sock) {
       for (const rawP of participants || []) {
         const pJid = typeof rawP === 'string' ? rawP : rawP?.id || '';
         if (!pJid) continue;
-        const tag = `@${pJid.split(':')[0].split('@')[0]}`;
+        const userDigits = pJid.split(':')[0].split('@')[0];
+        const tag = `@${userDigits}`;
+        const dpUrl = await getMemberDpUrl(sock, pJid, id);
 
         if (action === 'add') {
           const template =
             gs.welcomeText ||
-            `Welcome ${tag} to *${meta.subject}*!\nMembers: ${meta.participants.length}`;
+            [
+              `╭─❍「 ${botName} WELCOME 」❍`,
+              `│ *👤 user: ${tag}`,
+              `│ *🏷️ group: ${meta.subject}`,
+              `│ *👥 members: ${meta.participants.length}`,
+              `╰─────❍`
+            ].join('\n');
+
           const text = template
             .replace(/\{user\}/gi, tag)
             .replace(/\{group\}/gi, meta.subject)
             .replace(/\{count\}/gi, String(meta.participants.length));
-          await sock.sendMessage(id, { text, mentions: [pJid] });
+
+          await sock.sendMessage(id, {
+            text,
+            mentions: [pJid],
+            contextInfo: {
+              mentionedJid: [pJid],
+              forwardingScore: 999,
+              isForwarded: true,
+              forwardedNewsletterMessageInfo: {
+                newsletterJid: FORWARDED_NEWSLETTER_JID,
+                newsletterName: botName,
+                serverMessageId: 1
+              },
+              externalAdReply: {
+                title: `WELCOME TO ${meta.subject}`,
+                body: `Member #${meta.participants.length} | ${developer}`,
+                thumbnailUrl: dpUrl,
+                sourceUrl: repoUrl,
+                mediaType: 1,
+                renderLargerThumbnail: true
+              }
+            }
+          });
         } else if (action === 'remove') {
           const template =
-            gs.goodbyeText || `Goodbye ${tag} from *${meta.subject}*.`;
+            gs.goodbyeText ||
+            [
+              `╭─❍「 ${botName} GOODBYE 」❍`,
+              `│ *👤 user: ${tag}`,
+              `│ *🏷️ group: ${meta.subject}`,
+              `│ *👥 members: ${meta.participants.length}`,
+              `╰─────❍`
+            ].join('\n');
+
           const text = template
             .replace(/\{user\}/gi, tag)
-            .replace(/\{group\}/gi, meta.subject);
-          await sock.sendMessage(id, { text, mentions: [pJid] });
+            .replace(/\{group\}/gi, meta.subject)
+            .replace(/\{count\}/gi, String(meta.participants.length));
+
+          await sock.sendMessage(id, {
+            text,
+            mentions: [pJid],
+            contextInfo: {
+              mentionedJid: [pJid],
+              forwardingScore: 999,
+              isForwarded: true,
+              forwardedNewsletterMessageInfo: {
+                newsletterJid: FORWARDED_NEWSLETTER_JID,
+                newsletterName: botName,
+                serverMessageId: 1
+              },
+              externalAdReply: {
+                title: `GOODBYE FROM ${meta.subject}`,
+                body: `Remaining: ${meta.participants.length} | ${developer}`,
+                thumbnailUrl: dpUrl,
+                sourceUrl: repoUrl,
+                mediaType: 1,
+                renderLargerThumbnail: true
+              }
+            }
+          });
         }
       }
     } catch {
@@ -83,8 +166,8 @@ export default {
   description: 'Enable, disable, or customize welcome and goodbye messages in the group.',
   usage: 'welcome <on|off|set <message>|status>',
 
-  async execute({ sock, m, from, sender, args, isGroup, isOwner, prefix }) {
-    ensureWelcomeListener(sock);
+  async execute({ sock, m, from, sender, args, isGroup, isOwner, prefix, config }) {
+    ensureWelcomeListener(sock, config);
 
     if (!isGroup) {
       return sock.sendMessage(from, { text: 'This command can only be used in a group.' }, { quoted: m });
