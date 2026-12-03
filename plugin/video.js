@@ -1,4 +1,12 @@
-const YT_MP4_API = 'https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/ytmp4';
+const YT_MP4_ENDPOINTS = [
+  'https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/ytmp4',
+  'https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/video',
+  'https://joelxmd.vercel.app/api/youtube/videoplay',
+  'https://apis.davidcyriltech.my.id/download/ytmp4',
+  'https://api.siputzx.my.id/api/d/ytmp4'
+];
+
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
 
 async function findVideoMeta(query) {
   const ytIdMatch = query.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
@@ -11,10 +19,12 @@ async function findVideoMeta(query) {
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
     return {
+      videoId: id,
       title: oembed?.title || 'YouTube Video',
       channel: oembed?.author_name || 'YouTube',
       duration: 'N/A',
-      url
+      url,
+      thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
     };
   }
 
@@ -36,40 +46,100 @@ async function findVideoMeta(query) {
   if (!v) return null;
 
   return {
+    videoId: v.videoId,
     title: v.title?.runs?.map((r) => r.text).join('') || query,
     channel: v.ownerText?.runs?.[0]?.text || 'YouTube',
     duration: v.lengthText?.simpleText || 'N/A',
-    url: `https://www.youtube.com/watch?v=${v.videoId}`
+    url: `https://www.youtube.com/watch?v=${v.videoId}`,
+    thumb: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`
   };
 }
 
-function extractVideoUrl(payload) {
-  if (!payload || typeof payload !== 'object') return null;
-  if (typeof payload.result === 'string') return payload.result;
-  return (
-    payload?.result?.download_url ||
-    payload?.result?.mp4 ||
-    payload?.result?.url ||
-    payload?.data?.dl ||
-    payload?.data?.url ||
-    payload?.downloadUrl ||
-    payload?.url ||
-    null
-  );
+function isMediaUrl(val) {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  // Ignore YouTube page links or thumbnail images so we only grab actual video stream/play URLs
+  if (/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be|i\.ytimg\.com)\//i.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function extractVideoUrl(payload, depth = 0) {
+  if (!payload || depth > 5) return null;
+
+  if (typeof payload === 'string') {
+    return isMediaUrl(payload) ? payload.trim() : null;
+  }
+
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      const found = extractVideoUrl(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  if (typeof payload === 'object') {
+    const priorityKeys = [
+      'play_url',
+      'playUrl',
+      'video_url',
+      'videoUrl',
+      'stream_url',
+      'streamUrl',
+      'media_url',
+      'mediaUrl',
+      'download_url',
+      'downloadUrl',
+      'mp4',
+      'dl',
+      'url',
+      'link',
+      'result',
+      'data'
+    ];
+
+    for (const key of priorityKeys) {
+      if (Object.prototype.hasOwnProperty.call(payload, key)) {
+        const found = extractVideoUrl(payload[key], depth + 1);
+        if (found) return found;
+      }
+    }
+
+    for (const val of Object.values(payload)) {
+      const found = extractVideoUrl(val, depth + 1);
+      if (found) return found;
+    }
+  }
+
+  return null;
 }
 
 async function resolveVideoUrl(ytUrl) {
-  const endpoint = `${YT_MP4_API}?url=${encodeURIComponent(ytUrl)}`;
-  const res = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
-  if (!res.ok) {
-    throw new Error(`Video API HTTP ${res.status}`);
+  for (const base of YT_MP4_ENDPOINTS) {
+    try {
+      const endpoint = `${base}?url=${encodeURIComponent(ytUrl)}`;
+      const res = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) continue;
+
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('video/')) {
+        return endpoint;
+      }
+
+      const json = await res.json();
+      const videoUrl = extractVideoUrl(json);
+      if (videoUrl) {
+        return videoUrl;
+      }
+    } catch {
+      // Try next API endpoint
+    }
   }
-  const json = await res.json();
-  const videoUrl = extractVideoUrl(json);
-  if (!videoUrl || !/^https?:\/\//.test(videoUrl)) {
-    throw new Error('Video API returned no valid download URL');
-  }
-  return videoUrl;
+
+  throw new Error('All video stream servers returned no valid video play URL');
 }
 
 export default {
@@ -79,7 +149,7 @@ export default {
   description: 'Search and download a YouTube video as MP4.',
   usage: 'video <title or youtube_url>',
 
-  async execute({ sock, m, from, text, prefix }) {
+  async execute({ sock, m, from, text, prefix, config }) {
     const query = text.trim();
     if (!query) {
       return sock.sendMessage(
@@ -95,15 +165,44 @@ export default {
         return sock.sendMessage(from, { text: `No YouTube video found for "${query}".` }, { quoted: m });
       }
 
+      const botName = config?.BOT_NAME || 'JOEL-XMD';
+      const developer = config?.DEVELOPER || 'joeljamestech';
+
+      const caption = [
+        `╭─❍「 ${botName} VIDEO 」❍`,
+        `│ *🎬 title: ${meta.title}`,
+        `│ *📺 channel: ${meta.channel}`,
+        `│ *⏱️ duration: ${meta.duration}`,
+        `│ *🔗 link: ${meta.url}`,
+        `╰─────❍`
+      ].join('\n');
+
       await sock.sendMessage(from, { text: `Fetching video: *${meta.title}*...` }, { quoted: m });
-      const dlUrl = await resolveVideoUrl(meta.url);
+      const playUrl = await resolveVideoUrl(meta.url);
 
       return sock.sendMessage(
         from,
         {
-          video: { url: dlUrl },
+          video: { url: playUrl },
           mimetype: 'video/mp4',
-          caption: `*${meta.title}*\nChannel: ${meta.channel}\nDuration: ${meta.duration}`
+          caption,
+          contextInfo: {
+            forwardingScore: 999,
+            isForwarded: true,
+            forwardedNewsletterMessageInfo: {
+              newsletterJid: FORWARDED_NEWSLETTER_JID,
+              newsletterName: botName,
+              serverMessageId: 1
+            },
+            externalAdReply: {
+              title: meta.title,
+              body: `${botName} | Developer: ${developer}`,
+              thumbnailUrl: meta.thumb,
+              sourceUrl: meta.url,
+              mediaType: 1,
+              renderLargerThumbnail: true
+            }
+          }
         },
         { quoted: m, rawFont: true }
       );
