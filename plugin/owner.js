@@ -1,48 +1,56 @@
+const THUMBNAIL_URL =
+  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 export default {
-  command: 'owner',
-  aliases: ['creator', 'dev'],
+  command: 'dev',
+  aliases: ['developer', 'creator', 'joel'],
   category: 'general',
-  description: 'Display bot owner contact card and developer links.',
-  usage: 'owner',
+  description: 'Send the developer contact vCard.',
+  usage: 'dev',
 
   async execute({ sock, m, from, config }) {
-    const ownerDigits = (config.OWNER_NUMBER || '').replace(/\D/g, '');
-    const ownerName = config.OWNER_NAME || config.DEVELOPER || 'Owner';
+    const botName = config?.BOT_NAME || 'JOEL-XMD';
+    const developer = config?.DEVELOPER || 'joeljamestech';
+    const repoUrl = config?.REPO_URL || 'https://github.com/joeljamestech2/JOEL-XMD';
+    const devNumber = '255781144539';
 
-    if (ownerDigits) {
-      const vcard = [
-        'BEGIN:VCARD',
-        'VERSION:3.0',
-        `FN:${ownerName}`,
-        `ORG:${config.BOT_NAME};`,
-        `TEL;type=CELL;type=VOICE;waid=${ownerDigits}:+${ownerDigits}`,
-        'END:VCARD'
-      ].join('\n');
-
-      await sock.sendMessage(
-        from,
-        {
-          contacts: {
-            displayName: ownerName,
-            contacts: [{ vcard }]
-          }
-        },
-        { quoted: m }
-      );
-    }
-
-    const lines = [
-      `*${config.BOT_NAME} Owner*`,
-      `Name: ${ownerName}`,
-      ownerDigits ? `WhatsApp: https://wa.me/${ownerDigits}` : '',
-      `Developer: ${config.DEVELOPER}`,
-      `Repo: ${config.REPO_URL}`
-    ].filter(Boolean);
+    const vcard = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `FN:${developer}`,
+      `ORG:${botName} (${developer} inc);`,
+      `TEL;type=CELL;type=VOICE;waid=${devNumber}:+${devNumber}`,
+      `URL:${repoUrl}`,
+      'END:VCARD'
+    ].join('\n');
 
     return sock.sendMessage(
       from,
-      { text: lines.join('\n') },
-      { quoted: m, rawFont: true }
+      {
+        contacts: {
+          displayName: developer,
+          contacts: [{ vcard }]
+        },
+        contextInfo: {
+          forwardingScore: 999,
+          isForwarded: true,
+          forwardedNewsletterMessageInfo: {
+            newsletterJid: FORWARDED_NEWSLETTER_JID,
+            newsletterName: botName,
+            serverMessageId: 1
+          },
+          externalAdReply: {
+            title: `${developer} — DEVELOPER`,
+            body: `${botName} | joeljamestech inc`,
+            thumbnailUrl: THUMBNAIL_URL,
+            sourceUrl: repoUrl,
+            mediaType: 1,
+            renderLargerThumbnail: true
+          }
+        }
+      },
+      { quoted: m }
     );
   }
 };
