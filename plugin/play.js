@@ -1,3 +1,5 @@
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 async function searchYoutubeOne(query) {
   const ytIdMatch = query.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
   if (ytIdMatch) {
@@ -125,7 +127,7 @@ export default {
   description: 'Search and play a track or YouTube audio in WhatsApp.',
   usage: 'play <song_name or youtube_url>',
 
-  async execute({ sock, m, from, text, prefix }) {
+  async execute({ sock, m, from, text, prefix, config }) {
     const query = text.trim();
     if (!query) {
       return sock.sendMessage(
@@ -141,11 +143,40 @@ export default {
         return sock.sendMessage(from, { text: `No matching track found for "${query}".` }, { quoted: m });
       }
 
+      const botName = config?.BOT_NAME || 'JOEL-XMD';
+      const developer = config?.DEVELOPER || 'joeljamestech';
+
+      const caption = [
+        `╭─❍「 ${botName} NOW PLAYING 」❍`,
+        `│ *🎵 title: ${video.title}`,
+        `│ *📺 channel: ${video.channel}`,
+        `│ *⏱️ duration: ${video.duration}`,
+        `│ *🔗 link: ${video.url}`,
+        `╰─────❍`
+      ].join('\n');
+
       await sock.sendMessage(
         from,
         {
           image: { url: video.thumb },
-          caption: `*Now Playing*\nTitle: ${video.title}\nChannel: ${video.channel}\nDuration: ${video.duration}\nLink: ${video.url}`
+          caption,
+          contextInfo: {
+            forwardingScore: 999,
+            isForwarded: true,
+            forwardedNewsletterMessageInfo: {
+              newsletterJid: FORWARDED_NEWSLETTER_JID,
+              newsletterName: botName,
+              serverMessageId: 1
+            },
+            externalAdReply: {
+              title: video.title,
+              body: `${botName} | Developer: ${developer}`,
+              thumbnailUrl: video.thumb,
+              sourceUrl: video.url,
+              mediaType: 1,
+              renderLargerThumbnail: true
+            }
+          }
         },
         { quoted: m, rawFont: true }
       );
