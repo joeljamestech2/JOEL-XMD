@@ -1,3 +1,5 @@
+const YT_MP4_API = 'https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/ytmp4';
+
 async function findVideoMeta(query) {
   const ytIdMatch = query.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
   if (ytIdMatch) {
@@ -57,28 +59,17 @@ function extractVideoUrl(payload) {
 }
 
 async function resolveVideoUrl(ytUrl) {
-  const apis = [
-    `https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/ytmp4?url=${encodeURIComponent(ytUrl)}`,
-    `https://apis.davidcyriltech.my.id/download/ytmp4?url=${encodeURIComponent(ytUrl)}`,
-    `https://joelxmd.vercel.app/api/youtube/videoplay?url=${encodeURIComponent(ytUrl)}`,
-    `https://joelxmd.vercel.app/api/downloaders/ytvideo?url=${encodeURIComponent(ytUrl)}`,
-    `https://api.siputzx.my.id/api/d/ytmp4?url=${encodeURIComponent(ytUrl)}`
-  ];
-
-  for (const api of apis) {
-    try {
-      const res = await fetch(api, { signal: AbortSignal.timeout(15000) });
-      if (!res.ok) continue;
-      const json = await res.json();
-      const videoUrl = extractVideoUrl(json);
-      if (videoUrl && /^https?:\/\//.test(videoUrl)) {
-        return videoUrl;
-      }
-    } catch {
-      // Try next endpoint
-    }
+  const endpoint = `${YT_MP4_API}?url=${encodeURIComponent(ytUrl)}`;
+  const res = await fetch(endpoint, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) {
+    throw new Error(`Video API HTTP ${res.status}`);
   }
-  return null;
+  const json = await res.json();
+  const videoUrl = extractVideoUrl(json);
+  if (!videoUrl || !/^https?:\/\//.test(videoUrl)) {
+    throw new Error('Video API returned no valid download URL');
+  }
+  return videoUrl;
 }
 
 export default {
@@ -106,16 +97,6 @@ export default {
 
       await sock.sendMessage(from, { text: `Fetching video: *${meta.title}*...` }, { quoted: m });
       const dlUrl = await resolveVideoUrl(meta.url);
-
-      if (!dlUrl) {
-        return sock.sendMessage(
-          from,
-          {
-            text: `*${meta.title}*\nChannel: ${meta.channel}\nDuration: ${meta.duration}\n\nVideo download API is temporarily unavailable.\nYouTube URL: ${meta.url}`
-          },
-          { quoted: m, rawFont: true }
-        );
-      }
 
       return sock.sendMessage(
         from,
