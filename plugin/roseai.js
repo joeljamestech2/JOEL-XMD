@@ -182,7 +182,7 @@ RELIGIOUS KNOWLEDGE:
 
 const BASE_URL = 'https://joelxmd.vercel.app/api';
 
-const AI_API = `${BASE_URL}/ai/gemini`;
+const AI_API = `${BASE_URL}/ai/kimi`;
 const QURAN_API = `${BASE_URL}/islamic/quran-complete`;
 const ANIME_API = `${BASE_URL}/anime/`;
 const ANIMAGINE_API = 'https://apis.davidcyril.name.ng/animagine';
@@ -233,7 +233,7 @@ async function fetchImageBuffer(url, timeoutMs = 30000, maxBytes = 20 * 1024 * 1
 }
 
 // ==========================================
-// GEMINI AI
+// KIMI AI
 // ==========================================
 
 const askAI = async (query, history = []) => {
@@ -250,10 +250,15 @@ User: ${query}
 Rose:`;
 
   const data = await fetchJson(AI_API, { text: prompt }, 30000);
-  const response = data?.result?.data?.response;
+  const response = data?.result?.data?.result;
 
-  if (data?.status !== true || !response?.trim()) {
-    throw new Error('Gemini API failed');
+  if (
+    data?.status !== true ||
+    data?.result?.success !== true ||
+    typeof response !== 'string' ||
+    !response.trim()
+  ) {
+    throw new Error('Kimi API failed');
   }
 
   return response.replace(/^(?:Rose|ROSE AI)\s*:\s*/i, '').trim();
@@ -807,7 +812,6 @@ export default {
   async execute({ sock, m, from, sender, args, prefix, isOwner, isGroup }) {
     const sub = (args[0] || '').toLowerCase();
 
-    // Turn ON (optionally targeting a user in a group: .rose on @user)
     if (sub === 'on' || sub === 'enable') {
       if (!(await canToggleChat(sock, m, from, sender, isGroup, isOwner))) {
         return sock.sendMessage(from, { text: 'Group admins or owner only.' }, { quoted: m });
@@ -845,7 +849,6 @@ export default {
       }
     }
 
-    // Turn OFF
     if (args.length === 1 && (sub === 'off' || sub === 'disable')) {
       if (!(await canToggleChat(sock, m, from, sender, isGroup, isOwner))) {
         return sock.sendMessage(from, { text: 'Group admins or owner only.' }, { quoted: m });
@@ -858,7 +861,6 @@ export default {
       );
     }
 
-    // Choose a person in a group: .rose chat @user / .rose add @user
     if (sub === 'chat' || sub === 'add' || sub === 'select') {
       if (!isGroup) {
         return sock.sendMessage(
@@ -894,7 +896,6 @@ export default {
       );
     }
 
-    // Remove a chosen person in a group
     if (sub === 'stop' || sub === 'remove' || sub === 'del') {
       if (!isGroup) {
         return sock.sendMessage(from, { text: `Use *${prefix}rose off* in PM.` }, { quoted: m });
@@ -927,7 +928,6 @@ export default {
       );
     }
 
-    // List chosen users in a group
     if (args.length === 1 && (sub === 'list' || sub === 'users')) {
       if (!isGroup) {
         return sock.sendMessage(from, { text: 'This command is for groups.' }, { quoted: m });
@@ -950,7 +950,6 @@ export default {
       );
     }
 
-    // Clear chosen users in a group
     if (args.length === 1 && sub === 'clearusers') {
       if (!isGroup) return;
       if (!(await canToggleChat(sock, m, from, sender, isGroup, isOwner))) {
@@ -960,7 +959,6 @@ export default {
       return sock.sendMessage(from, { text: 'Cleared all chosen users for this group.' }, { quoted: m });
     }
 
-    // Owner: auto-reply in ALL PMs
     if (sub === 'pm' && (args[1] === 'on' || args[1] === 'off')) {
       if (!isOwner) {
         return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
@@ -974,7 +972,6 @@ export default {
       );
     }
 
-    // Owner: global toggle
     if (sub === 'global' && (args[1] === 'on' || args[1] === 'off')) {
       if (!isOwner) {
         return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
@@ -988,7 +985,6 @@ export default {
       );
     }
 
-    // Status check
     if (args.length === 1 && sub === 'status') {
       const state = readState();
       const chatActive = isRoseEnabled(from, isGroup);
@@ -1007,7 +1003,6 @@ export default {
       );
     }
 
-    // Clear conversation memory
     if (args.length === 1 && (sub === 'clear' || sub === 'reset')) {
       roseaiHistory.delete(`${from}_${sender}`);
       return sock.sendMessage(from, { text: 'Memory cleared! Fresh start 🌹' }, { quoted: m });
@@ -1038,7 +1033,6 @@ export default {
     await processRoseQuery({ sock, m, from, sender, query });
   },
 
-  // Automatic message handler
   async onMessage({ sock, m, from, sender, body, prefix, isOwner, isGroup }) {
     const trimmed = body.trim();
     const lower = trimmed.toLowerCase();
