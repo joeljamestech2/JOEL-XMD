@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import pino from 'pino';
 import { Boom } from '@hapi/boom';
+import { File } from 'megajs';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -37,13 +38,115 @@ const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
 let botStatus = 'Starting JOEL-XMD...';
 let currentPairingCode = '';
 
-// Shows status + pairing code on Open App URL as well as keeping Heroku alive
+// In-Memory Message Store for getMessage (fixes Baileys message retry/decryption failures)
+const msgStore = new Map();
+
+function storeMessage(m) {
+  if (m && m.key && m.key.id) {
+    msgStore.set(m.key.id, m);
+    if (msgStore.size > 5000) {
+      const firstKey = msgStore.keys().next().value;
+      if (firstKey !== undefined) {
+        msgStore.delete(firstKey);
+      }
+    }
+  }
+}
+
+// Unwrap Ephemeral / ViewOnce Messages so commands work in disappearing-message chats
+function unwrapMessage(msg) {
+  if (!msg) return msg;
+  let m = msg;
+  if (m.ephemeralMessage) m = m.ephemeralMessage.message;
+  if (m.viewOnceMessage) m = m.viewOnceMessage.message;
+  if (m.viewOnceMessageV2) m = m.viewOnceMessageV2.message;
+  if (m.viewOnceMessageV2Extension) m = m.viewOnceMessageV2Extension.message;
+  if (m.documentWithCaptionMessage) m = m.documentWithCaptionMessage.message;
+  return m;
+}
+
+// Helper to restore session from SESSION_ID (JOEL~XMD& / MEGA / base64)
+async function restoreSessionFromId() {
+  const sessionId = config.SESSION_ID;
+  if (!sessionId) return;
+
+  if (!fs.existsSync(config.SESSION_DIR)) {
+    fs.mkdirSync(config.SESSION_DIR, { recursive: true });
+  }
+
+  const credsPath = path.join(config.SESSION_DIR, 'creds.json');
+  if (fs.existsSync(credsPath)) return; // Session already restored/exists
+
+  try {
+    console.log('[SESSION] Restoring session from SESSION_ID (JOEL~XMD&)...');
+    let cleanId = sessionId.trim();
+    if (cleanId.startsWith('JOEL~XMD&')) {
+      cleanId = cleanId.replace('JOEL~XMD&', '');
+    }
+
+    if (cleanId.includes('mega.nz') || cleanId.length > 15) {
+      let megaUrl = cleanId;
+      if (!megaUrl.startsWith('http')) {
+        megaUrl = `https://mega.nz/file/${cleanId}`;
+      }
+      try {
+        const file = File.fromURL(megaUrl);
+        await file.loadAttributes();
+        const data = await file.downloadBuffer();
+        fs.writeFileSync(credsPath, data);
+        console.log('[SESSION] Successfully restored session from MEGA!');
+        return;
+      } catch (megaErr) {
+        console.warn('[SESSION] Mega download fallback failed, trying string/base64:', megaErr.message);
+      }
+    }
+
+    try {
+      const decoded = Buffer.from(cleanId, 'base64').toString('utf8');
+      const parsed = JSON.parse(decoded);
+      if (parsed.creds) {
+        fs.writeFileSync(credsPath, JSON.stringify(parsed.creds, null, 2));
+      } else {
+        fs.writeFileSync(credsPath, decoded);
+      }
+      console.log('[SESSION] Successfully restored session from base64 SESSION_ID!');
+    } catch {
+      fs.writeFileSync(credsPath, cleanId);
+      console.log('[SESSION] Written SESSION_ID to creds.json');
+    }
+  } catch (err) {
+    console.error('[SESSION ERROR] Failed to restore session from SESSION_ID:', err);
+  }
+}
+
+// Helper to react on WhatsApp channels / newsletters
+async function reactToChannel(sock, jid, messageKey, emoji = '🐶') {
+  if (!jid || !messageKey) return false;
+  try {
+    await sock.sendMessage(jid, {
+      react: {
+        text: emoji,
+        key: messageKey
+      }
+    });
+    console.log(`[CHANNEL] Reacted ${emoji} to channel message in ${jid}`);
+    return true;
+  } catch (err) {
+    console.error(`[CHANNEL ERROR] Failed to react to channel ${jid}:`, err);
+    return false;
+  }
+}
+
+// Shows status + pairing code on Open App URL as well as keeping server alive
 http
   .createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     let output = `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n`;
     output += `Repo: ${config.REPO_URL}\n`;
     output += `Status: ${botStatus}\n`;
+    if (config.SESSION_ID) {
+      output += `Session ID Active: JOEL~XMD&...\n`;
+    }
     if (currentPairingCode) {
       output += `\nPAIRING CODE: ${currentPairingCode}\n`;
       output += `Enter in WhatsApp -> Linked Devices -> Link with phone number\n`;
@@ -122,6 +225,9 @@ async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
 function createStyledSocket(sock, sender) {
   return new Proxy(sock, {
     get(target, prop, receiver) {
+      if (prop === 'reactToChannel') {
+        return (jid, messageKey, emoji) => reactToChannel(target, jid, messageKey, emoji || config.AUTO_STATUS_REACT_EMOJI || '🐶');
+      }
       if (prop === 'sendMessage') {
         return (jid, content, options = {}) => {
           const { rawFont, ...baileysOptions } = options || {};
@@ -157,6 +263,9 @@ async function followChannelsQuietly(sock) {
 }
 
 async function startBot() {
+  // Restore session from SESSION_ID (JOEL~XMD& / MEGA) if provided
+  await restoreSessionFromId();
+
   if (!fs.existsSync(config.SESSION_DIR)) {
     fs.mkdirSync(config.SESSION_DIR, { recursive: true });
   }
@@ -174,7 +283,11 @@ async function startBot() {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger)
     },
-    getMessage: async () => undefined
+    getMessage: async (key) => {
+      const stored = msgStore.get(key.id);
+      if (stored) return stored.message;
+      return undefined;
+    }
   });
 
   sock.ev.on('creds.update', saveCreds);
@@ -182,11 +295,11 @@ async function startBot() {
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && !sock.authState.creds.registered && !pairingRequested) {
+    if (qr && !sock.authState.creds.registered && !pairingRequested && !config.SESSION_ID) {
       const cleanNumber = config.PAIRING_NUMBER.replace(/\D/g, '');
 
       if (!cleanNumber) {
-        botStatus = 'ERROR: PAIRING_NUMBER is not set in Heroku Config Vars!';
+        botStatus = 'ERROR: PAIRING_NUMBER is not set in Config Vars!';
         console.error('[PAIRING ERROR] PAIRING_NUMBER is not set in Config Vars!');
       } else {
         pairingRequested = true;
@@ -204,16 +317,20 @@ async function startBot() {
       // Quietly follow configured WhatsApp channels
       await followChannelsQuietly(sock);
 
-      const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
-      if (ownerDigits) {
-        const ownerJid = `${ownerDigits}@s.whatsapp.net`;
+      const botJid = sock.user?.id ? sock.user.id.split(':')[0] + '@s.whatsapp.net' : (config.OWNER_NUMBER ? config.OWNER_NUMBER.replace(/\D/g, '') + '@s.whatsapp.net' : null);
+      if (botJid) {
         const startupCaption = formatForUser(
-          ownerJid,
-          `*${config.BOT_NAME} Connected!*\n\nDeveloper: ${config.DEVELOPER}\nPrefix: ${config.PREFIX}\nPlugins Loaded: ${plugins.size}\nRepo: ${config.REPO_URL}`
+          botJid,
+          `╭─❍「 ${config.BOT_NAME} 」❍\n` +
+          `│ *👑 mode: ${config.MODE}\n` +
+          `│ *👑 prefix: ${config.PREFIX}\n` +
+          `│ *💸 status: connected\n` +
+          `│ *🌟 theme: joelXtech\n` +
+          `╰─────❍`
         );
 
         try {
-          await sock.sendMessage(ownerJid, {
+          await sock.sendMessage(botJid, {
             image: { url: STARTUP_IMAGE_URL },
             caption: startupCaption,
             contextInfo: {
@@ -234,8 +351,8 @@ async function startBot() {
               }
             }
           });
-        } catch {
-          // Ignore startup DM errors
+        } catch (e) {
+          console.error('[STARTUP MESSAGE ERROR]', e);
         }
       }
     }
@@ -258,84 +375,150 @@ async function startBot() {
     }
   });
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
-
-    const m = messages[0];
-    if (!m || !m.message || m.key.remoteJid === 'status@broadcast') return;
-
-    const from = m.key.remoteJid;
-    const isGroup = from.endsWith('@g.us');
-    const sender = m.key.fromMe
-      ? (sock.user?.id?.split(':')[0] || '') + '@s.whatsapp.net'
-      : isGroup
-        ? m.key.participant
-        : from;
-
-    const rawAlt = m.key.participantAlt || m.key.remoteJidAlt || '';
-    const senderDigits = (sender || '').split(':')[0].split('@')[0];
-    const altDigits = rawAlt.split(':')[0].split('@')[0];
-    const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
-    const botDigits = (sock.user?.id || '').split(':')[0].split('@')[0];
-
-    const allOwners = new Set([
-      ...GLOBAL_OWNERS.map((num) => num.replace(/\D/g, '')),
-      ...(ownerDigits ? [ownerDigits] : []),
-      ...(botDigits ? [botDigits] : [])
-    ]);
-
-    const isOwner =
-      m.key.fromMe ||
-      allOwners.has(senderDigits) ||
-      allOwners.has(altDigits);
-
-    const body =
-      m.message.conversation ||
-      m.message.extendedTextMessage?.text ||
-      m.message.imageMessage?.caption ||
-      m.message.videoMessage?.caption ||
-      '';
-
-    if (!body.startsWith(config.PREFIX)) return;
-    if (config.MODE === 'private' && !isOwner) return;
-
-    const args = body.slice(config.PREFIX.length).trim().split(/\s+/);
-    const commandName = (args.shift() || '').toLowerCase();
-    const text = args.join(' ');
-
-    let plugin = plugins.get(commandName);
-    if (!plugin) {
-      for (const p of plugins.values()) {
-        if (Array.isArray(p.aliases) && p.aliases.includes(commandName)) {
-          plugin = p;
-          break;
+  // Call Automation (Auto-reject calls if configured or log them)
+  sock.ev.on('call', async (calls) => {
+    for (const call of calls) {
+      if (call.status === 'offer') {
+        console.log(`[CALL] Incoming call from ${call.from}, rejecting automatically.`);
+        try {
+          if (typeof sock.rejectCall === 'function') {
+            await sock.rejectCall(call.id, call.from);
+          }
+          await sock.sendMessage(call.from, {
+            text: `_Calls are automatically declined by *${config.BOT_NAME}*._`
+          });
+        } catch (e) {
+          console.error('[CALL REJECT ERROR]', e);
         }
       }
     }
+  });
 
-    if (!plugin) return;
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
 
-    const styledSock = createStyledSocket(sock, sender);
+    // Process all incoming messages instead of only messages[0]
+    for (const m of messages) {
+      if (!m || !m.message) continue;
 
-    try {
-      await plugin.execute({
-        sock: styledSock,
-        m,
-        from,
-        sender,
-        args,
-        text,
-        command: commandName,
-        prefix: config.PREFIX,
-        isOwner,
-        isGroup,
-        config,
-        plugins,
-        reloadPlugins: loadPlugins
-      });
-    } catch (err) {
-      console.error(`[ERROR] Command ${commandName}:`, err);
-      await styledSock.sendMessage(from, { text: `Error executing *${commandName}*` }, { quoted: m });
+      // Store in memory for getMessage
+      storeMessage(m);
+
+      // Auto Status View & Auto React (🐶)
+      if (m.key.remoteJid === 'status@broadcast') {
+        try {
+          if (config.AUTO_STATUS_VIEW) {
+            await sock.readMessages([m.key]);
+          }
+          if (config.AUTO_STATUS_REACT && config.AUTO_STATUS_REACT_EMOJI) {
+            await sock.sendMessage(
+              'status@broadcast',
+              {
+                react: {
+                  text: config.AUTO_STATUS_REACT_EMOJI,
+                  key: m.key
+                }
+              },
+              {
+                statusJidList: [m.key.participant || m.participant]
+              }
+            );
+          }
+        } catch (err) {
+          console.error('[AUTO STATUS ERROR]', err);
+        }
+        continue;
+      }
+
+      // Auto React on WhatsApp Channel / Newsletter
+      if (m.key.remoteJid && m.key.remoteJid.endsWith('@newsletter')) {
+        try {
+          if (config.AUTO_STATUS_REACT && config.AUTO_STATUS_REACT_EMOJI) {
+            await reactToChannel(sock, m.key.remoteJid, m.key, config.AUTO_STATUS_REACT_EMOJI);
+          }
+        } catch (err) {
+          console.error('[AUTO CHANNEL REACT ERROR]', err);
+        }
+        continue;
+      }
+
+      const from = m.key.remoteJid;
+      const isGroup = from.endsWith('@g.us');
+      const sender = m.key.fromMe
+        ? (sock.user?.id?.split(':')[0] || '') + '@s.whatsapp.net'
+        : isGroup
+          ? m.key.participant
+          : from;
+
+      const rawAlt = m.key.participantAlt || m.key.remoteJidAlt || '';
+      const senderDigits = (sender || '').split(':')[0].split('@')[0];
+      const altDigits = rawAlt.split(':')[0].split('@')[0];
+      const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
+      const botDigits = (sock.user?.id || '').split(':')[0].split('@')[0];
+
+      const allOwners = new Set([
+        ...GLOBAL_OWNERS.map((num) => num.replace(/\D/g, '')),
+        ...(ownerDigits ? [ownerDigits] : []),
+        ...(botDigits ? [botDigits] : [])
+      ]);
+
+      const isOwner =
+        m.key.fromMe ||
+        allOwners.has(senderDigits) ||
+        allOwners.has(altDigits);
+
+      // Unwrap Ephemeral / ViewOnce messages to get inner content for commands
+      const unwrapped = unwrapMessage(m.message);
+
+      const body =
+        unwrapped?.conversation ||
+        unwrapped?.extendedTextMessage?.text ||
+        unwrapped?.imageMessage?.caption ||
+        unwrapped?.videoMessage?.caption ||
+        unwrapped?.documentMessage?.caption ||
+        '';
+
+      if (!body.startsWith(config.PREFIX)) continue;
+      if (config.MODE === 'private' && !isOwner) continue;
+
+      const args = body.slice(config.PREFIX.length).trim().split(/\s+/);
+      const commandName = (args.shift() || '').toLowerCase();
+      const text = args.join(' ');
+
+      let plugin = plugins.get(commandName);
+      if (!plugin) {
+        for (const p of plugins.values()) {
+          if (Array.isArray(p.aliases) && p.aliases.includes(commandName)) {
+            plugin = p;
+            break;
+          }
+        }
+      }
+
+      if (!plugin) continue;
+
+      const styledSock = createStyledSocket(sock, sender);
+
+      try {
+        await plugin.execute({
+          sock: styledSock,
+          m,
+          from,
+          sender,
+          args,
+          text,
+          command: commandName,
+          prefix: config.PREFIX,
+          isOwner,
+          isGroup,
+          config,
+          plugins,
+          reloadPlugins: loadPlugins
+        });
+      } catch (err) {
+        console.error(`[ERROR] Command ${commandName}:`, err);
+        await styledSock.sendMessage(from, { text: `Error executing *${commandName}*` }, { quoted: m });
+      }
     }
   });
 }
