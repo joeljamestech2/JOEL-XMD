@@ -5,9 +5,13 @@
   "logo": "https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg",
   "keywords": ["whatsapp-bot", "baileys", "joel-xmd", "joeljamestech"],
   "env": {
+    "SESSION_ID": {
+      "description": "Your JOEL-XMD Session ID (starts with JOEL~XMD& or MEGA link). Recommended for instant deployment without pairing code.",
+      "required": false
+    },
     "PAIRING_NUMBER": {
-      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to generate the pairing code in Heroku logs and Open App URL.",
-      "required": true
+      "description": "Your WhatsApp number with country code, digits only (e.g. 255712345678). Used to generate pairing code if SESSION_ID is not set.",
+      "required": false
     },
     "OWNER_NUMBER": {
       "description": "Bot owner WhatsApp number (digits only, e.g. 255712345678)",
@@ -33,6 +37,11 @@
       "value": "public",
       "required": false
     },
+    "AUTO_TYPING": {
+      "description": "Show composing/typing indicator automatically on incoming messages: true or false",
+      "value": "true",
+      "required": false
+    },
     "AUTO_RECORDING": {
       "description": "Show audio recording indicator automatically on incoming messages: true or false",
       "value": "false",
@@ -40,7 +49,7 @@
     },
     "ALWAYS_ONLINE": {
       "description": "Keep bot WhatsApp presence set to available/online: true or false",
-      "value": "false",
+      "value": "true",
       "required": false
     }
   },
