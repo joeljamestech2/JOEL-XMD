@@ -21,6 +21,6 @@ export default {
   PREFIX: process.env.PREFIX || '.',
   MODE: (process.env.MODE || 'public').toLowerCase(),
   AUTO_RECORDING: parseBooleanEnv(process.env.AUTO_RECORDING, false),
-  ALWAYS_ONLINE: parseBooleanEnv(process.env.ALWAYS_ONLINE, false),
+  ALWAYS_ONLINE: parseBooleanEnv(process.env.ALWAYS_ONLINE, true),
   SESSION_DIR: process.env.SESSION_DIR || './session'
 };
