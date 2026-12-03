@@ -1,3 +1,6 @@
+const KEITH_AUDIO_API = 'https://keithhostdeploysite-22l75uk5-ff0ccc337078.herokuapp.com/download/audio';
+const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
+
 async function findSongMeta(query) {
   const ytIdMatch = query.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
   if (ytIdMatch) {
@@ -43,8 +46,23 @@ async function findSongMeta(query) {
   };
 }
 
+function extractAudioUrl(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  if (typeof payload.result === 'string') return payload.result;
+  return (
+    payload?.result?.download_url ||
+    payload?.result?.url ||
+    payload?.data?.dl ||
+    payload?.data?.url ||
+    payload?.downloadUrl ||
+    payload?.url ||
+    null
+  );
+}
+
 async function resolveSongDownload(ytUrl, query) {
   const apis = [
+    `${KEITH_AUDIO_API}?url=${encodeURIComponent(ytUrl)}`,
     `https://apis.davidcyriltech.my.id/download/ytmp3?url=${encodeURIComponent(ytUrl)}`,
     `https://joelxmd.vercel.app/api/youtube/audioplay?url=${encodeURIComponent(ytUrl)}`,
     `https://api.siputzx.my.id/api/d/ytmp3?url=${encodeURIComponent(ytUrl)}`
@@ -54,14 +72,14 @@ async function resolveSongDownload(ytUrl, query) {
     try {
       const res = await fetch(api, { signal: AbortSignal.timeout(12000) });
       if (!res.ok) continue;
+
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('audio/')) {
+        return { url: api, ext: 'mp3', mime: 'audio/mpeg' };
+      }
+
       const json = await res.json();
-      const url =
-        json?.result?.download_url ||
-        json?.result?.url ||
-        json?.data?.dl ||
-        json?.data?.url ||
-        json?.downloadUrl ||
-        json?.url;
+      const url = extractAudioUrl(json);
       if (url && /^https?:\/\//.test(url)) {
         return { url, ext: 'mp3', mime: 'audio/mpeg' };
       }
@@ -96,7 +114,7 @@ export default {
   description: 'Download a song as an MP3 document file.',
   usage: 'song <song_name or youtube_url>',
 
-  async execute({ sock, m, from, text, prefix }) {
+  async execute({ sock, m, from, text, prefix, config }) {
     const query = text.trim();
     if (!query) {
       return sock.sendMessage(
@@ -122,14 +140,43 @@ export default {
         );
       }
 
+      const botName = config?.BOT_NAME || 'JOEL-XMD';
+      const developer = config?.DEVELOPER || 'joeljamestech';
       const safeFile = `${meta.title.replace(/[^a-z0-9._-]+/gi, '_').slice(0, 60)}.${dl.ext}`;
+
+      const caption = [
+        `╭─❍「 ${botName} SONG 」❍`,
+        `│ *🎵 title: ${meta.title}`,
+        `│ *🎤 artist: ${meta.artist}`,
+        `│ *⏱️ duration: ${meta.duration}`,
+        `│ *📁 file: ${safeFile}`,
+        `╰─────❍`
+      ].join('\n');
+
       return sock.sendMessage(
         from,
         {
           document: { url: dl.url },
           mimetype: dl.mime,
           fileName: safeFile,
-          caption: `*${meta.title}*\nArtist: ${meta.artist}\nDuration: ${meta.duration}`
+          caption,
+          contextInfo: {
+            forwardingScore: 999,
+            isForwarded: true,
+            forwardedNewsletterMessageInfo: {
+              newsletterJid: FORWARDED_NEWSLETTER_JID,
+              newsletterName: botName,
+              serverMessageId: 1
+            },
+            externalAdReply: {
+              title: meta.title,
+              body: `${botName} | Developer: ${developer}`,
+              thumbnailUrl: meta.thumb,
+              sourceUrl: meta.url,
+              mediaType: 1,
+              renderLargerThumbnail: true
+            }
+          }
         },
         { quoted: m, rawFont: true }
       );
