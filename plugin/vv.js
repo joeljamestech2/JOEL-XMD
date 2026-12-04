@@ -1,4 +1,4 @@
-import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { downloadMediaMessage } from '@whiskeysockets/baileys';
 
 function extractViewOnce(quoted) {
   if (!quoted) return null;
@@ -19,25 +19,6 @@ function extractViewOnce(quoted) {
     return { type: 'audio', msg: inner.audioMessage, ptt: Boolean(inner.audioMessage.ptt) };
   }
   return null;
-}
-
-async function downloadMedia(msg, type) {
-  try {
-    const stream = await downloadContentFromMessage(msg, type);
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    return Buffer.concat(chunks);
-  } catch {
-    // Fallback if media decryption key or directPath requires direct URL fallback
-    if (msg.url) {
-      const res = await fetch(msg.url);
-      if (res.ok) {
-        const ab = await res.arrayBuffer();
-        return Buffer.from(ab);
-      }
-    }
-    throw new Error('No valid media URL or directPath present in message');
-  }
 }
 
 export default {
@@ -63,7 +44,17 @@ export default {
     }
 
     try {
-      const buffer = await downloadMedia(vo.msg, vo.type);
+      // Reconstruct full message wrapper object expected by downloadMediaMessage
+      const fullMessage = {
+        key: m.message?.extendedTextMessage?.contextInfo?.stanzaId ? {
+          remoteJid: from,
+          id: m.message.extendedTextMessage.contextInfo.stanzaId,
+          participant: m.message.extendedTextMessage.contextInfo.participant
+        } : m.key,
+        message: quoted
+      };
+
+      const buffer = await downloadMediaMessage(fullMessage, 'buffer', {});
 
       if (vo.type === 'image') {
         return sock.sendMessage(from, { image: buffer, caption: vo.caption }, { quoted: m });
