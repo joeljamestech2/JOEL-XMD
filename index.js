@@ -12,7 +12,7 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
-import { restoreSession } from './data/sessionManager.js';
+import { restoreSession } from './sessionManager.js';
 import { formatForUser } from './library/fonts.js';
 import {
   getPresenceMode,
