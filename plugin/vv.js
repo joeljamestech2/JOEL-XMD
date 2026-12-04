@@ -6,18 +6,38 @@ function extractViewOnce(quoted) {
     quoted.viewOnceMessage?.message ||
     quoted.viewOnceMessageV2?.message ||
     quoted.viewOnceMessageV2Extension?.message ||
+    quoted.ephemeralMessage?.message?.viewOnceMessageV2?.message ||
     quoted;
 
-  if (inner.imageMessage && (inner.imageMessage.viewOnce || quoted !== inner)) {
+  if (inner.imageMessage) {
     return { type: 'image', msg: inner.imageMessage, caption: inner.imageMessage.caption || '' };
   }
-  if (inner.videoMessage && (inner.videoMessage.viewOnce || quoted !== inner)) {
+  if (inner.videoMessage) {
     return { type: 'video', msg: inner.videoMessage, caption: inner.videoMessage.caption || '' };
   }
-  if (inner.audioMessage && (inner.audioMessage.viewOnce || quoted !== inner)) {
+  if (inner.audioMessage) {
     return { type: 'audio', msg: inner.audioMessage, ptt: Boolean(inner.audioMessage.ptt) };
   }
   return null;
+}
+
+async function downloadMedia(msg, type) {
+  try {
+    const stream = await downloadContentFromMessage(msg, type);
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return Buffer.concat(chunks);
+  } catch {
+    // Fallback if media decryption key or directPath requires direct URL fallback
+    if (msg.url) {
+      const res = await fetch(msg.url);
+      if (res.ok) {
+        const ab = await res.arrayBuffer();
+        return Buffer.from(ab);
+      }
+    }
+    throw new Error('No valid media URL or directPath present in message');
+  }
 }
 
 export default {
@@ -43,10 +63,7 @@ export default {
     }
 
     try {
-      const stream = await downloadContentFromMessage(vo.msg, vo.type);
-      const chunks = [];
-      for await (const chunk of stream) chunks.push(chunk);
-      const buffer = Buffer.concat(chunks);
+      const buffer = await downloadMedia(vo.msg, vo.type);
 
       if (vo.type === 'image') {
         return sock.sendMessage(from, { image: buffer, caption: vo.caption }, { quoted: m });
