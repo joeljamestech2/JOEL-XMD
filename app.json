@@ -32,34 +32,64 @@
       "value": "public",
       "required": false
     },
-    "AUTO_RECORDING": {
-      "description": "Show audio recording indicator automatically on incoming messages: true or false",
+    "PRESENCE": {
+      "description": "Presence mode: online, typing, recording, or empty",
+      "value": "online",
+      "required": false
+    },
+    "AUTO_REJECT_CALL": {
+      "description": "Automatically reject incoming calls: true or false",
       "value": "false",
       "required": false
     },
-    "AUTO_TYPING": {
-      "description": "Show typing indicator automatically: true or false",
+    "READ_MESSAGE": {
+      "description": "Automatically mark incoming messages as read: true or false",
       "value": "false",
       "required": false
     },
-    "ALWAYS_ONLINE": {
-      "description": "Keep bot WhatsApp presence set to available/online: true or false",
+    "AUTO_STATUS_SEEN": {
+      "description": "Automatically mark WhatsApp statuses as seen: true or false",
       "value": "true",
       "required": false
     },
     "AUTO_STATUS_VIEW": {
       "description": "Automatically view WhatsApp status updates: true or false",
-      "value": "false",
+      "value": "true",
       "required": false
     },
     "AUTO_STATUS_REACT": {
       "description": "Automatically react to WhatsApp statuses and channels: true or false",
-      "value": "false",
+      "value": "true",
       "required": false
     },
     "AUTO_STATUS_REACT_EMOJI": {
-      "description": "Emoji used when AUTO_STATUS_REACT is enabled",
+      "description": "Emoji used for AUTO_STATUS_REACT (leave empty for random status emoji)",
       "value": "🐶",
+      "required": false
+    },
+    "AUTO_STATUS_REPLY": {
+      "description": "Automatically reply to status updates: true or false",
+      "value": "false",
+      "required": false
+    },
+    "AUTO_STATUS_MSG": {
+      "description": "Message text sent when AUTO_STATUS_REPLY is enabled",
+      "value": "Status viewed by JOEL-XMD!",
+      "required": false
+    },
+    "AUTO_REACT": {
+      "description": "Automatically react with a random emoji to incoming messages: true or false",
+      "value": "false",
+      "required": false
+    },
+    "CUSTOM_REACT": {
+      "description": "Automatically react using CUSTOM_REACT_EMOJIS when AUTO_REACT is false: true or false",
+      "value": "false",
+      "required": false
+    },
+    "CUSTOM_REACT_EMOJIS": {
+      "description": "Comma-separated list of emojis used when CUSTOM_REACT is true",
+      "value": "🥲,😂,👍🏻,🙂,😔",
       "required": false
     }
   },
