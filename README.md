@@ -26,15 +26,9 @@ src="library/amessg.jpeg"/>
 
 
 
-sᴇᴛ: `process.env.PAIRING_NUMBER`
-
-```env
-PAIRING_NUMBER=your_phone_number_eg_25578114453
-```
-
 •  ᴛʜᴇ ʙᴏᴛ ᴡɪʟʟ ᴘʀɪɴᴛ ᴀɴ 8-ᴄʜᴀʀᴀᴄᴛᴇʀ ᴘᴀɪʀɪɴɢ ᴄᴏᴅᴇ ɪɴ ᴛʜᴇ ᴛᴇʀᴍɪɴᴀʟ ᴏɴ sᴛᴀʀᴛᴜᴘ. ʟɪɴᴋ ɪᴛ ᴠɪᴀ ᴡʜᴀᴛsᴀᴘᴘ → ʟɪɴᴋᴇᴅ ᴅᴇᴠɪᴄᴇs → ʟɪɴᴋ ᴡɪᴛʜ ᴘʜᴏɴᴇ ɴᴜᴍʙᴇʀ ᴡɪᴛʜɪɴ 60 sᴇᴄᴏɴᴅs.
 
-<a href='https://joel-xmd-bot.onrender.com' target="_blank"><img alt='joel' src='https://img.shields.io/badge/WATCH VIDEO-h?color=navy&style=for-the-badge&logo=visualstudiocode'/></a></p>
+<a href='https://joel-xmd-bot.onrender.com' target="_blank"><img alt='joel' src='https://img.shields.io/badge/PAIR CODE-h?color=navy&style=for-the-badge&logo=visualstudiocode'/></a></p>
 
 
  
@@ -248,12 +242,6 @@ jobs:
 
 **supporters i love y'all**
 
-
-<p align="center">
-  <a href="https://github.com/joeljamestech2/JOEL-XMD/stargazers">
-    <img src="http://reporoster.com/stars/dark/joeljamestech2/JOEL-XMD" alt="joel tech">
-  </a>
-</p>
 
 <p align="center">
   <a href="https://github.com/joeljamestech2/JOEL-XMD/network/members">
