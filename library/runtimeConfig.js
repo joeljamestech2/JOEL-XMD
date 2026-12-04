@@ -23,11 +23,26 @@ const STRING_KEYS = new Set([
   'CUSTOM_REACT_EMOJIS'
 ]);
 
+function parseOnOff(rawValue) {
+  const lower = String(rawValue || '').trim().toLowerCase();
+  if (['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(lower)) return true;
+  if (['off', 'false', '0', 'no', 'disable', 'disabled'].includes(lower)) return false;
+  return null;
+}
+
 function normalizeKey(rawKey) {
   const k = String(rawKey || '').trim().toUpperCase();
   if (k === 'ANTICALL' || k === 'AUTOREJECTCALL' || k === 'AUTO_REJECT_CALL') return 'AUTO_REJECT_CALL';
   if (k === 'READMESSAGE' || k === 'AUTOREAD' || k === 'READ_MESSAGE') return 'READ_MESSAGE';
-  if (k === 'STATUSVIEW' || k === 'AUTOSTATUSVIEW' || k === 'AUTO_STATUS_VIEW') return 'AUTO_STATUS_VIEW';
+  if (
+    k === 'VIEWSTATUS' ||
+    k === 'VIEW_STATUS' ||
+    k === 'STATUSVIEW' ||
+    k === 'AUTOSTATUSVIEW' ||
+    k === 'AUTO_STATUS_VIEW'
+  ) {
+    return 'AUTO_STATUS_VIEW';
+  }
   if (k === 'STATUSSEEN' || k === 'AUTOSTATUSSEEN' || k === 'AUTO_STATUS_SEEN') return 'AUTO_STATUS_SEEN';
   if (k === 'STATUSREACT' || k === 'AUTOSTATUSREACT' || k === 'AUTO_STATUS_REACT') return 'AUTO_STATUS_REACT';
   if (k === 'STATUSREPLY' || k === 'AUTOSTATUSREPLY' || k === 'AUTO_STATUS_REPLY') return 'AUTO_STATUS_REPLY';
@@ -35,6 +50,9 @@ function normalizeKey(rawKey) {
   if (k === 'AUTOREACT' || k === 'AUTO_REACT') return 'AUTO_REACT';
   if (k === 'CUSTOMREACT' || k === 'CUSTOM_REACT') return 'CUSTOM_REACT';
   if (k === 'CUSTOMREACTEMOJIS' || k === 'CUSTOM_REACT_EMOJIS') return 'CUSTOM_REACT_EMOJIS';
+  if (k === 'TYPING') return 'TYPING';
+  if (k === 'RECORDING') return 'RECORDING';
+  if (k === 'ONLINE' || k === 'ALWAYSONLINE') return 'ONLINE';
   return k;
 }
 
@@ -63,22 +81,52 @@ export function applySavedSettings(config) {
   return saved;
 }
 
+function saveValue(config, key, parsedValue) {
+  config[key] = parsedValue;
+  const saved = readOwnerSettings();
+  saved[key] = parsedValue;
+
+  if (key === 'AUTO_STATUS_SEEN') {
+    config.AUTO_STATUS_VIEW = parsedValue;
+    saved.AUTO_STATUS_VIEW = parsedValue;
+  } else if (key === 'AUTO_STATUS_VIEW') {
+    config.AUTO_STATUS_SEEN = parsedValue;
+    saved.AUTO_STATUS_SEEN = parsedValue;
+  }
+
+  writeOwnerSettings(saved);
+}
+
 export function updateConfigSetting(config, rawKey, rawValue) {
   const key = normalizeKey(rawKey);
+
+  if (key === 'TYPING' || key === 'RECORDING' || key === 'ONLINE') {
+    const toggle = parseOnOff(rawValue);
+    if (toggle === null) {
+      return { ok: false, error: `Use *${rawKey.toLowerCase()} on* or *${rawKey.toLowerCase()} off*.` };
+    }
+    const targetMode = key.toLowerCase();
+    const nextPresence = toggle ? targetMode : '';
+    saveValue(config, 'PRESENCE', nextPresence);
+    return {
+      ok: true,
+      key: 'PRESENCE',
+      value: nextPresence || 'off',
+      summary: `${targetMode} ${toggle ? 'on' : 'off'}`
+    };
+  }
+
   if (!BOOL_KEYS.has(key) && !STRING_KEYS.has(key)) {
     return { ok: false, error: `Unknown setting: *${rawKey}*` };
   }
 
   let parsedValue = rawValue;
   if (BOOL_KEYS.has(key)) {
-    const lower = String(rawValue || '').trim().toLowerCase();
-    if (['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(lower)) {
-      parsedValue = true;
-    } else if (['off', 'false', '0', 'no', 'disable', 'disabled'].includes(lower)) {
-      parsedValue = false;
-    } else {
+    const toggle = parseOnOff(rawValue);
+    if (toggle === null) {
       return { ok: false, error: `Use *on* or *off* for *${key}*.` };
     }
+    parsedValue = toggle;
   } else if (key === 'PRESENCE') {
     const mode = String(rawValue || '').trim().toLowerCase();
     if (!['online', 'typing', 'recording', 'off', 'none'].includes(mode)) {
@@ -95,15 +143,12 @@ export function updateConfigSetting(config, rawKey, rawValue) {
     parsedValue = String(rawValue ?? '').trim();
   }
 
-  config[key] = parsedValue;
-  if (key === 'AUTO_STATUS_SEEN') config.AUTO_STATUS_VIEW = parsedValue;
-  if (key === 'AUTO_STATUS_VIEW') config.AUTO_STATUS_SEEN = parsedValue;
+  saveValue(config, key, parsedValue);
 
-  const saved = readOwnerSettings();
-  saved[key] = parsedValue;
-  if (key === 'AUTO_STATUS_SEEN') saved.AUTO_STATUS_VIEW = parsedValue;
-  if (key === 'AUTO_STATUS_VIEW') saved.AUTO_STATUS_SEEN = parsedValue;
-  writeOwnerSettings(saved);
-
-  return { ok: true, key, value: parsedValue };
-  }
+  return {
+    ok: true,
+    key,
+    value: parsedValue,
+    summary: typeof parsedValue === 'boolean' ? `${key} ${parsedValue ? 'on' : 'off'}` : `${key} → ${parsedValue}`
+  };
+        }
