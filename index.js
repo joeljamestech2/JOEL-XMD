@@ -12,8 +12,21 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
-import { restoreSession } from './sessionManager.js';
+import { restoreSession } from './data/sessionManager.js';
 import { formatForUser } from './library/fonts.js';
+import {
+  getPresenceMode,
+  startOnlineHeartbeat,
+  stopOnlineHeartbeat,
+  applyChatPresence,
+  handleIncomingCalls
+} from './library/presence.js';
+import {
+  isFlagEnabled,
+  markReadIfEnabled,
+  handleStatusAutomation
+} from './library/statusAutomation.js';
+import { applyMessageReact } from './library/autoReact.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -234,7 +247,6 @@ async function followChannelsQuietly(sock) {
 async function startBot() {
   const hasSessionId = Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim());
 
-  // Restore session files from SESSION_ID if configured
   if (hasSessionId) {
     try {
       await restoreSession();
@@ -252,10 +264,13 @@ async function startBot() {
 
   botStatus = 'Connecting to WhatsApp servers...';
 
+  const presenceMode = getPresenceMode(config);
+
   const sock = makeWASocket({
     version,
     logger,
     browser: Browsers.ubuntu('Chrome'),
+    markOnlineOnConnect: ['online', 'typing', 'recording'].includes(presenceMode),
     auth: {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, logger)
@@ -292,7 +307,7 @@ async function startBot() {
       botStatus = `Connected & Online (${plugins.size} plugins loaded)`;
       console.log(`[CONNECTED] ${config.BOT_NAME} is online! Developer: ${config.DEVELOPER}`);
 
-      // Quietly follow configured WhatsApp channels
+      await startOnlineHeartbeat(sock, config);
       await followChannelsQuietly(sock);
 
       const botJid = sock.user?.id
@@ -341,6 +356,8 @@ async function startBot() {
     }
 
     if (connection === 'close') {
+      stopOnlineHeartbeat();
+
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
 
@@ -358,65 +375,31 @@ async function startBot() {
     }
   });
 
-  // Call Automation (Auto-reject calls if configured or log them)
   sock.ev.on('call', async (calls) => {
-    for (const call of calls) {
-      if (call.status === 'offer') {
-        console.log(`[CALL] Incoming call from ${call.from}, rejecting automatically.`);
-        try {
-          if (typeof sock.rejectCall === 'function') {
-            await sock.rejectCall(call.id, call.from);
-          }
-          await sock.sendMessage(call.from, {
-            text: `_Calls are automatically declined by *${config.BOT_NAME}*._`
-          });
-        } catch (e) {
-          console.error('[CALL REJECT ERROR]', e);
-        }
-      }
-    }
+    await handleIncomingCalls(sock, calls, config);
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
 
-    // Process all incoming messages instead of only messages[0]
+    const autoStatusReactEnabled = isFlagEnabled(
+      process.env.AUTO_STATUS_REACT,
+      config.AUTO_STATUS_REACT,
+      false
+    );
+
     for (const m of messages) {
       if (!m || !m.message) continue;
 
-      // Store in memory for getMessage
+      m.message = unwrapMessage(m.message);
       storeMessage(m);
+      await markReadIfEnabled(sock, m, config);
 
-      // Auto Status View & Auto React (🐶)
-      if (m.key.remoteJid === 'status@broadcast') {
-        try {
-          if (config.AUTO_STATUS_VIEW) {
-            await sock.readMessages([m.key]);
-          }
-          if (config.AUTO_STATUS_REACT && config.AUTO_STATUS_REACT_EMOJI) {
-            await sock.sendMessage(
-              'status@broadcast',
-              {
-                react: {
-                  text: config.AUTO_STATUS_REACT_EMOJI,
-                  key: m.key
-                }
-              },
-              {
-                statusJidList: [m.key.participant || m.participant]
-              }
-            );
-          }
-        } catch (err) {
-          console.error('[AUTO STATUS ERROR]', err);
-        }
-        continue;
-      }
+      if (await handleStatusAutomation(sock, m, config)) continue;
 
-      // Auto React on WhatsApp Channel / Newsletter
       if (m.key.remoteJid && m.key.remoteJid.endsWith('@newsletter')) {
         try {
-          if (config.AUTO_STATUS_REACT && config.AUTO_STATUS_REACT_EMOJI) {
+          if (autoStatusReactEnabled && config.AUTO_STATUS_REACT_EMOJI) {
             await reactToChannel(sock, m.key.remoteJid, m.key, config.AUTO_STATUS_REACT_EMOJI);
           }
         } catch (err) {
@@ -426,6 +409,12 @@ async function startBot() {
       }
 
       const from = m.key.remoteJid;
+      await applyMessageReact(sock, m, from, config);
+
+      if (!m.key.fromMe) {
+        await applyChatPresence(sock, from, config);
+      }
+
       const isGroup = from.endsWith('@g.us');
       const sender = m.key.fromMe
         ? (sock.user?.id?.split(':')[0] || '') + '@s.whatsapp.net'
@@ -450,8 +439,7 @@ async function startBot() {
         allOwners.has(senderDigits) ||
         allOwners.has(altDigits);
 
-      // Unwrap Ephemeral / ViewOnce messages to get inner content for commands
-      const unwrapped = unwrapMessage(m.message);
+      const unwrapped = m.message;
 
       const body =
         unwrapped?.conversation ||
