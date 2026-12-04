@@ -14,6 +14,7 @@ import makeWASocket, {
 import config from './config.js';
 import { restoreSession } from './sessionManager.js';
 import { formatForUser } from './library/fonts.js';
+import { applySavedSettings } from './library/runtimeConfig.js';
 import {
   getPresenceMode,
   startOnlineHeartbeat,
@@ -495,6 +496,7 @@ async function startBot() {
 }
 
 (async () => {
+  applySavedSettings(config);
   await loadPlugins();
   await startBot();
 })();
