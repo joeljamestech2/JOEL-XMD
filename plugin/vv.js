@@ -1,72 +1,121 @@
-import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 
-function extractViewOnce(quoted) {
+function unwrapQuotedMessage(quoted) {
   if (!quoted) return null;
-  const inner =
-    quoted.viewOnceMessage?.message ||
-    quoted.viewOnceMessageV2?.message ||
-    quoted.viewOnceMessageV2Extension?.message ||
-    quoted.ephemeralMessage?.message?.viewOnceMessageV2?.message ||
-    quoted;
+  let content = quoted;
 
-  if (inner.imageMessage) {
-    return { type: 'image', msg: inner.imageMessage, caption: inner.imageMessage.caption || '' };
+  if (content.ephemeralMessage?.message) {
+    content = content.ephemeralMessage.message;
   }
-  if (inner.videoMessage) {
-    return { type: 'video', msg: inner.videoMessage, caption: inner.videoMessage.caption || '' };
+  if (content.viewOnceMessage?.message) {
+    content = content.viewOnceMessage.message;
   }
-  if (inner.audioMessage) {
-    return { type: 'audio', msg: inner.audioMessage, ptt: Boolean(inner.audioMessage.ptt) };
+  if (content.viewOnceMessageV2?.message) {
+    content = content.viewOnceMessageV2.message;
   }
-  return null;
+  if (content.viewOnceMessageV2Extension?.message) {
+    content = content.viewOnceMessageV2Extension.message;
+  }
+  if (content.documentWithCaptionMessage?.message) {
+    content = content.documentWithCaptionMessage.message;
+  }
+
+  return content;
+}
+
+async function streamToBuffer(stream) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 export default {
   command: 'vv',
-  aliases: ['rvo', 'viewonce'],
-  category: 'owner',
-  description: 'Reveal a replied view-once image, video, or voice note in the current chat.',
-  usage: 'vv (reply to a view-once message)',
+  aliases: ['viewonce', 'antivv', 'rvo'],
+  description: 'Reveal quoted view-once image, video, or audio',
 
-  async execute({ sock, m, from, isOwner, prefix }) {
-    if (!isOwner) {
-      return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
-    }
-
-    const quoted = m.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const vo = extractViewOnce(quoted);
-    if (!vo) {
-      return sock.sendMessage(
-        from,
-        { text: `Reply to a view-once image, video, or audio message.\nUsage: ${prefix}vv` },
-        { quoted: m }
-      );
-    }
-
+  async execute({ sock, m, from, sender, isOwner, config }) {
     try {
-      // Reconstruct full message wrapper object expected by downloadMediaMessage
-      const fullMessage = {
-        key: m.message?.extendedTextMessage?.contextInfo?.stanzaId ? {
-          remoteJid: from,
-          id: m.message.extendedTextMessage.contextInfo.stanzaId,
-          participant: m.message.extendedTextMessage.contextInfo.participant
-        } : m.key,
-        message: quoted
-      };
+      const contextInfo =
+        m.message?.extendedTextMessage?.contextInfo ||
+        m.message?.imageMessage?.contextInfo ||
+        m.message?.videoMessage?.contextInfo ||
+        m.message?.documentMessage?.contextInfo;
 
-      const buffer = await downloadMediaMessage(fullMessage, 'buffer', {});
+      const rawQuoted = contextInfo?.quotedMessage;
+      if (!rawQuoted) {
+        return await sock.sendMessage(
+          from,
+          { text: `Reply to a view-once image, video, or voice note with *${config.PREFIX}vv*` },
+          { quoted: m }
+        );
+      }
 
-      if (vo.type === 'image') {
-        return sock.sendMessage(from, { image: buffer, caption: vo.caption }, { quoted: m });
+      const inner = unwrapQuotedMessage(rawQuoted);
+
+      const mediaMap = [
+        { key: 'imageMessage', type: 'image' },
+        { key: 'videoMessage', type: 'video' },
+        { key: 'audioMessage', type: 'audio' }
+      ];
+
+      let mediaNode = null;
+      let mediaType = null;
+
+      for (const entry of mediaMap) {
+        if (inner?.[entry.key]) {
+          mediaNode = inner[entry.key];
+          mediaType = entry.type;
+          break;
+        }
       }
-      if (vo.type === 'video') {
-        return sock.sendMessage(from, { video: buffer, caption: vo.caption }, { quoted: m });
+
+      if (!mediaNode || !mediaType) {
+        return await sock.sendMessage(
+          from,
+          { text: 'The quoted message does not contain supported view-once media.' },
+          { quoted: m }
+        );
       }
-      return sock.sendMessage(from, { audio: buffer, mimetype: 'audio/mpeg', ptt: vo.ptt }, { quoted: m });
+
+      const stream = await downloadContentFromMessage(mediaNode, mediaType);
+      const buffer = await streamToBuffer(stream);
+
+      const caption = mediaNode.caption || '';
+
+      // Send to owner's private chat if executed by owner in a group/chat, otherwise reply in current chat
+      const targetJid = isOwner && from !== sender ? sender : from;
+
+      if (mediaType === 'image') {
+        await sock.sendMessage(
+          targetJid,
+          { image: buffer, caption },
+          { quoted: m, rawFont: true }
+        );
+      } else if (mediaType === 'video') {
+        await sock.sendMessage(
+          targetJid,
+          { video: buffer, caption },
+          { quoted: m, rawFont: true }
+        );
+      } else if (mediaType === 'audio') {
+        await sock.sendMessage(
+          targetJid,
+          {
+            audio: buffer,
+            mimetype: mediaNode.mimetype || 'audio/ogg; codecs=opus',
+            ptt: Boolean(mediaNode.ptt)
+          },
+          { quoted: m, rawFont: true }
+        );
+      }
     } catch (err) {
-      return sock.sendMessage(
+      console.error('[VV PLUGIN ERROR]', err);
+      await sock.sendMessage(
         from,
-        { text: `View-once reveal failed: ${err?.message || 'Unknown error'}` },
+        { text: 'Failed to download or decrypt the view-once media.' },
         { quoted: m }
       );
     }
