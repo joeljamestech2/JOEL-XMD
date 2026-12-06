@@ -1,49 +1,46 @@
+import fs from 'fs';
+import path from 'path';
+
+const SETTINGS_FILE = path.resolve(process.cwd(), 'owner_settings.json');
+
+function getSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(settings) {
+  fs.writeFileSync(
+    SETTINGS_FILE,
+    JSON.stringify(settings, null, 2)
+  );
+}
+
 export default {
   command: 'typing',
-  aliases: ['type', 'composing'],
+  aliases: ['type'],
   category: 'owner',
-  description: 'Enable or disable typing presence.',
+  description: 'Enable or disable typing notifications.',
   usage: 'typing on/off',
 
-  async execute({ sock, m, from, args, isOwner }) {
-    if (!isOwner) {
-      return sock.sendMessage(
-        from,
-        { text: '❌ Owner only command.' },
-        { quoted: m }
-      );
-    }
+  async execute({ args, isOwner }) {
+    if (!isOwner) return;
 
+    const settings = getSettings();
     const action = (args[0] || '').toLowerCase();
 
     if (action === 'on') {
-      global.typingEnabled = true;
-
-      await sock.sendPresenceUpdate('composing', from);
-
-      return sock.sendMessage(
-        from,
-        { text: '✅ Typing presence enabled.' },
-        { quoted: m }
-      );
+      settings.typingEnabled = true;
+      saveSettings(settings);
+      return;
     }
 
     if (action === 'off') {
-      global.typingEnabled = false;
-
-      await sock.sendPresenceUpdate('paused', from);
-
-      return sock.sendMessage(
-        from,
-        { text: '❌ Typing presence disabled.' },
-        { quoted: m }
-      );
+      settings.typingEnabled = false;
+      saveSettings(settings);
+      return;
     }
-
-    return sock.sendMessage(
-      from,
-      { text: 'Usage: .typing on/off' },
-      { quoted: m }
-    );
   }
 };
