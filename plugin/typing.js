@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 
 const SETTINGS_FILE = path.resolve(process.cwd(), 'owner_settings.json');
-const LISTENER_KEY = Symbol.for('joelxmd.autotyping.attached');
 
 function loadSettings() {
   try {
@@ -13,65 +12,45 @@ function loadSettings() {
   }
 }
 
-function saveSettings(data) {
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(data, null, 2), 'utf8');
-}
-
-function ensureAutoTypingListener(sock) {
-  if (!sock?.ev || sock.ev[LISTENER_KEY]) return;
-  sock.ev[LISTENER_KEY] = true;
-
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
-    const msg = messages?.[0];
-    if (!msg || msg.key.fromMe) return;
-    const jid = msg.key.remoteJid;
-    if (!jid || jid === 'status@broadcast') return;
-
-    const settings = loadSettings();
-    if (!settings.autotyping) return;
-
-    try {
-      await sock.sendPresenceUpdate('composing', jid);
-    } catch {
-      // Ignore transient presence errors
-    }
-  });
+function saveSettings(settings) {
+  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf8');
 }
 
 export default {
-  command: 'autotyping',
-  aliases: ['typing'],
+  command: 'typing',
+  aliases: ['type'],
   category: 'owner',
-  description: 'Show typing indicator automatically when receiving messages.',
-  usage: 'autotyping <on|off|status>',
+  description: 'Enable or disable typing presence.',
+  usage: 'typing on/off',
 
-  async execute({ sock, m, from, args, isOwner, prefix }) {
-    ensureAutoTypingListener(sock);
+  async execute({ sock, from, args, isOwner }) {
+    if (!isOwner) return;
 
-    if (!isOwner) {
-      return sock.sendMessage(from, { text: 'Owner only command.' }, { quoted: m });
-    }
-
-    const settings = loadSettings();
     const action = (args[0] || '').toLowerCase();
+    const settings = loadSettings();
 
     if (action === 'on') {
-      settings.autotyping = true;
+      settings.typingEnabled = true;
       saveSettings(settings);
-      return sock.sendMessage(from, { text: 'Autotyping enabled.' }, { quoted: m });
+
+      await sock.sendMessage(from, {
+        text: 'Typing enabled'
+      }).catch(() => {});
+
+      await sock.sendPresenceUpdate('composing', from).catch(() => {});
     }
 
     if (action === 'off') {
-      settings.autotyping = false;
+      settings.typingEnabled = false;
       saveSettings(settings);
-      return sock.sendMessage(from, { text: 'Autotyping disabled.' }, { quoted: m });
+
+      await sock.sendMessage(from, {
+        text: 'Typing disabled'
+      }).catch(() => {});
+
+      await sock.sendPresenceUpdate('paused', from).catch(() => {});
     }
 
-    return sock.sendMessage(
-      from,
-      { text: `Autotyping status: *${settings.autotyping ? 'ON' : 'OFF'}*\nUsage: ${prefix}autotyping on | off` },
-      { quoted: m }
-    );
+    return;
   }
 };
