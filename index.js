@@ -1,4 +1,3 @@
-the whole index is 
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
@@ -10,7 +9,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
- 
+  Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
 import { restoreSession } from './sessionManager.js';
@@ -267,11 +266,15 @@ async function startBot() {
   botStatus = 'Connecting to WhatsApp servers...';
 
   const presenceMode = getPresenceMode(config);
+  const androidBrowser =
+    typeof Browsers.android === 'function'
+      ? Browsers.android('13')
+      : ['Android', 'Chrome', '130.0.6723.58'];
 
   const sock = makeWASocket({
     version,
     logger,
-    browser: Browsers.ubuntu('Chrome'),
+    browser: androidBrowser,
     markOnlineOnConnect: ['online', 'typing', 'recording'].includes(presenceMode),
     auth: {
       creds: state.creds,
@@ -393,8 +396,9 @@ async function startBot() {
     for (const m of messages) {
       if (!m || !m.message) continue;
 
-      m.message = unwrapMessage(m.message);
+      // Store raw message first so quoted view-once/status lookups keep full context
       storeMessage(m);
+      m.message = unwrapMessage(m.message);
       await markReadIfEnabled(sock, m, config);
 
       if (await handleStatusAutomation(sock, m, config)) continue;
