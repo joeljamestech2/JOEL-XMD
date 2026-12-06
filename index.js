@@ -394,14 +394,23 @@ async function startBot() {
     );
 
     for (const m of messages) {
-      if (!m || !m.message) continue;
+      if (!m) continue;
 
-      // Store raw message first so quoted view-once/status lookups keep full context
+      // Store raw message first so quoted view-once/status lookups keep full context.
+      // Status notifications may arrive without a regular message payload.
       storeMessage(m);
-      m.message = unwrapMessage(m.message);
+
+      if (m.message) {
+        m.message = unwrapMessage(m.message);
+      }
+
       await markReadIfEnabled(sock, m, config);
 
+      // Process status updates before filtering messages without content.
       if (await handleStatusAutomation(sock, m, config)) continue;
+
+      // Ignore non-status events that have no message payload.
+      if (!m.message) continue;
 
       if (m.key.remoteJid && m.key.remoteJid.endsWith('@newsletter')) {
         try {
