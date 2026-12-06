@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-const API_URL = 'https://joelxmd.vercel.app/api/ai/gemini';
+const API_URL = 'https://joelxmd.vercel.app/api/ai/kimi';
 const HISTORY_FILE = path.resolve(process.cwd(), 'ai_history.json');
 const MAX_STORED_TURNS = 20;
 const MAX_PROMPT_TURNS = 10;
