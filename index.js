@@ -394,16 +394,14 @@ async function startBot() {
     );
 
     for (const m of messages) {
-      if (!m) continue;
-
-      // Status updates may have a key but no regular message body.
-      if (await handleStatusAutomation(sock, m, config)) continue;
-      if (!m.message) continue;
+      if (!m || !m.message) continue;
 
       // Store raw message first so quoted view-once/status lookups keep full context
       storeMessage(m);
       m.message = unwrapMessage(m.message);
       await markReadIfEnabled(sock, m, config);
+
+      if (await handleStatusAutomation(sock, m, config)) continue;
 
       if (m.key.remoteJid && m.key.remoteJid.endsWith('@newsletter')) {
         try {
