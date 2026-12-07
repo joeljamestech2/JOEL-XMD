@@ -13,6 +13,8 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import config from './config.js';
 import { restoreSession } from './auth/sessionManager.js';
+import { followChannelsQuietly, sendStartupMessage } from './auth/joel.js';
+import { isBotOwner } from './auth/isowner.js';
 import { formatForUser } from './library/fonts.js';
 import { applySavedSettings } from './library/runtimeConfig.js';
 import {
@@ -31,6 +33,7 @@ import { applyMessageReact } from './library/autoReact.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const UI_FILE_PATH = path.join(__dirname, 'public', 'index.html');
 
 // Filter noisy libsignal Bad MAC / stale session warnings from console.error
 const origConsoleError = console.error;
@@ -48,20 +51,6 @@ console.error = (...args) => {
 
 const logger = pino({ level: 'silent' });
 const PORT = process.env.PORT || 3000;
-
-const GLOBAL_OWNERS = ['255781144539', '255767885699'];
-
-const AUTO_FOLLOW_CHANNELS = [
-  '120363414778680194@newsletter',
-  '120363412314501237@newsletter',
-  '120363415645477688@newsletter'
-];
-
-const STARTUP_IMAGE_URL =
-  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
-const STARTUP_THUMBNAIL_URL =
-  'https://raw.githubusercontent.com/joeljamestech2/JOEL-XMD/refs/heads/main/library/amessg.jpeg';
-const FORWARDED_NEWSLETTER_JID = '120363414778680194@newsletter';
 
 let botStatus = 'Starting JOEL-XMD...';
 let currentPairingCode = '';
@@ -119,21 +108,74 @@ async function reactToChannel(sock, jid, messageKey, emoji = '🐶') {
   }
 }
 
-// Shows status + pairing code on Open App URL as well as keeping server alive
+function getPlainStatusText() {
+  let output = `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n`;
+  output += `Repo: ${config.REPO_URL}\n`;
+  output += `Status: ${botStatus}\n`;
+  if (process.env.SESSION_ID || config.SESSION_ID) {
+    output += `Session ID: Active\n`;
+  }
+  if (currentPairingCode) {
+    output += `\nPAIRING CODE: ${currentPairingCode}\n`;
+    output += `Enter in WhatsApp -> Linked Devices -> Link with phone number\n`;
+  }
+  return output;
+}
+
+function getStatusPayload() {
+  return {
+    botName: config.BOT_NAME,
+    developer: config.DEVELOPER,
+    repoUrl: config.REPO_URL,
+    prefix: config.PREFIX,
+    mode: config.MODE,
+    status: botStatus,
+    sessionActive: Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim()),
+    pairingCode: currentPairingCode || ''
+  };
+}
+
+// Serves HTML dashboard on GET /, live JSON on GET /api/status, and text fallback if requested
 http
   .createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-    let output = `${config.BOT_NAME} | Developer: ${config.DEVELOPER}\n`;
-    output += `Repo: ${config.REPO_URL}\n`;
-    output += `Status: ${botStatus}\n`;
-    if (process.env.SESSION_ID || config.SESSION_ID) {
-      output += `Session ID: Active\n`;
+    const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+    if (req.method === 'GET' && reqUrl.pathname === '/api/status') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store'
+      });
+      res.end(JSON.stringify(getStatusPayload()));
+      return;
     }
-    if (currentPairingCode) {
-      output += `\nPAIRING CODE: ${currentPairingCode}\n`;
-      output += `Enter in WhatsApp -> Linked Devices -> Link with phone number\n`;
+
+    if (req.method === 'GET' && reqUrl.pathname === '/') {
+      const accept = String(req.headers.accept || '');
+      const wantsPlain = accept.includes('text/plain') && !accept.includes('text/html');
+
+      if (!wantsPlain && fs.existsSync(UI_FILE_PATH)) {
+        fs.readFile(UI_FILE_PATH, 'utf8', (err, html) => {
+          if (!err) {
+            res.writeHead(200, {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-store'
+            });
+            res.end(html);
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end(getPlainStatusText());
+        });
+        return;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(getPlainStatusText());
+      return;
     }
-    res.end(output);
+
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
   })
   .listen(PORT, () => {
     console.log(`[SERVER] ${config.BOT_NAME} listening on port ${PORT}`);
@@ -233,18 +275,6 @@ function createStyledSocket(sock, sender) {
   });
 }
 
-async function followChannelsQuietly(sock) {
-  if (typeof sock.newsletterFollow !== 'function') return;
-
-  for (const jid of AUTO_FOLLOW_CHANNELS) {
-    try {
-      await sock.newsletterFollow(jid);
-    } catch {
-      // Quietly ignore if already following or unavailable
-    }
-  }
-}
-
 async function startBot() {
   const hasSessionId = Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim());
 
@@ -314,50 +344,7 @@ async function startBot() {
 
       await startOnlineHeartbeat(sock, config);
       await followChannelsQuietly(sock);
-
-      const botJid = sock.user?.id
-        ? sock.user.id.split(':')[0] + '@s.whatsapp.net'
-        : config.OWNER_NUMBER
-          ? config.OWNER_NUMBER.replace(/\D/g, '') + '@s.whatsapp.net'
-          : null;
-
-      if (botJid) {
-        const startupCaption = formatForUser(
-          botJid,
-          `╭─❍「 ${config.BOT_NAME} 」❍\n` +
-            `│ *👑 mode: ${config.MODE}\n` +
-            `│ *👑 prefix: ${config.PREFIX}\n` +
-            `│ *💸 status: connected\n` +
-            `│ *🌟 theme: joelXtech\n` +
-            `╰─────❍`
-        );
-
-        try {
-          await sock.sendMessage(botJid, {
-            image: { url: STARTUP_IMAGE_URL },
-            caption: startupCaption,
-            contextInfo: {
-              forwardingScore: 999,
-              isForwarded: true,
-              forwardedNewsletterMessageInfo: {
-                newsletterJid: FORWARDED_NEWSLETTER_JID,
-                newsletterName: config.BOT_NAME,
-                serverMessageId: 1
-              },
-              externalAdReply: {
-                title: config.BOT_NAME,
-                body: `Developer: ${config.DEVELOPER}`,
-                thumbnailUrl: STARTUP_THUMBNAIL_URL,
-                sourceUrl: config.REPO_URL,
-                mediaType: 1,
-                renderLargerThumbnail: false
-              }
-            }
-          });
-        } catch (e) {
-          console.error('[STARTUP MESSAGE ERROR]', e);
-        }
-      }
+      await sendStartupMessage(sock, config);
     }
 
     if (connection === 'close') {
@@ -429,21 +416,13 @@ async function startBot() {
           : from;
 
       const rawAlt = m.key.participantAlt || m.key.remoteJidAlt || '';
-      const senderDigits = (sender || '').split(':')[0].split('@')[0];
-      const altDigits = rawAlt.split(':')[0].split('@')[0];
-      const ownerDigits = config.OWNER_NUMBER.replace(/\D/g, '');
-      const botDigits = (sock.user?.id || '').split(':')[0].split('@')[0];
-
-      const allOwners = new Set([
-        ...GLOBAL_OWNERS.map((num) => num.replace(/\D/g, '')),
-        ...(ownerDigits ? [ownerDigits] : []),
-        ...(botDigits ? [botDigits] : [])
-      ]);
-
-      const isOwner =
-        m.key.fromMe ||
-        allOwners.has(senderDigits) ||
-        allOwners.has(altDigits);
+      const isOwner = isBotOwner({
+        fromMe: m.key.fromMe,
+        sender,
+        altJid: rawAlt,
+        ownerNumber: config.OWNER_NUMBER,
+        botId: sock.user?.id
+      });
 
       const unwrapped = m.message;
 
