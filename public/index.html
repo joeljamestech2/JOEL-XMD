@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JOEL-XMD — Bot Status & Pairing</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --code-bg: #050811;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(34, 197, 94, 0.12), transparent 36%),
+        radial-gradient(circle at 85% 0%, rgba(56, 189, 248, 0.1), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 640px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      font-size: 1.5rem;
+      letter-spacing: 0.02em;
+    }
+
+    .brand p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(34, 197, 94, 0.28);
+      white-space: nowrap;
+    }
+
+    .badge.pending {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: rgba(245, 158, 11, 0.28);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .tile {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .tile-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .tile-value {
+      margin-top: 6px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .tile-value a {
+      color: #38bdf8;
+      text-decoration: none;
+    }
+
+    .tile-value a:hover {
+      text-decoration: underline;
+    }
+
+    .pairing-box {
+      margin-top: 20px;
+      background: var(--code-bg);
+      border: 1px dashed rgba(34, 197, 94, 0.45);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .pairing-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .pairing-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      border-color: rgba(248, 250, 252, 0.35);
+    }
+
+    .pairing-code {
+      margin-top: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+    }
+
+    .pairing-hint {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .footer {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 540px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="header">
+      <div class="brand">
+        <h1 id="botName">JOEL-XMD</h1>
+        <p id="developerText">Developer: joeljamestech</p>
+      </div>
+      <div id="statusBadge" class="badge pending">
+        <span class="dot"></span>
+        <span id="badgeLabel">Starting</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="tile">
+        <div class="tile-label">Runtime Status</div>
+        <div id="statusText" class="tile-value">Starting JOEL-XMD...</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Session ID</div>
+        <div id="sessionText" class="tile-value">Checking...</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Repository</div>
+        <div id="repoText" class="tile-value">-</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Prefix &amp; Mode</div>
+        <div id="metaText" class="tile-value">-</div>
+      </div>
+    </div>
+
+    <section id="pairingBox" class="pairing-box" hidden>
+      <div class="pairing-top">
+        <span class="pairing-title">WhatsApp Pairing Code</span>
+        <button id="copyBtn" class="copy-btn" type="button">Copy Code</button>
+      </div>
+      <div id="pairingCode" class="pairing-code">----</div>
+      <p class="pairing-hint">Open WhatsApp &rarr; Linked Devices &rarr; Link with phone number.</p>
+    </section>
+
+    <div class="footer">
+      <span>Auto-refreshes every 4s</span>
+      <span id="updatedAt">Syncing...</span>
+    </div>
+  </main>
+
+  <script>
+    const els = {
+      botName: document.getElementById('botName'),
+      developerText: document.getElementById('developerText'),
+      statusBadge: document.getElementById('statusBadge'),
+      badgeLabel: document.getElementById('badgeLabel'),
+      statusText: document.getElementById('statusText'),
+      sessionText: document.getElementById('sessionText'),
+      repoText: document.getElementById('repoText'),
+      metaText: document.getElementById('metaText'),
+      pairingBox: document.getElementById('pairingBox'),
+      pairingCode: document.getElementById('pairingCode'),
+      copyBtn: document.getElementById('copyBtn'),
+      updatedAt: document.getElementById('updatedAt')
+    };
+
+    function safeUrl(raw) {
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return parsed.href;
+        }
+      } catch {}
+      return '';
+    }
+
+    function renderState(data) {
+      els.botName.textContent = data.botName || 'JOEL-XMD';
+      els.developerText.textContent = `Developer: ${data.developer || 'Unknown'}`;
+      els.statusText.textContent = data.status || 'Unknown';
+      els.sessionText.textContent = data.sessionActive ? 'Active' : 'Not Set';
+      els.metaText.textContent = `Prefix: ${data.prefix || '.'} · Mode: ${data.mode || 'public'}`;
+
+      const cleanRepo = safeUrl(data.repoUrl || '');
+      els.repoText.textContent = '';
+      if (cleanRepo) {
+        const link = document.createElement('a');
+        link.href = cleanRepo;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = cleanRepo;
+        els.repoText.appendChild(link);
+      } else {
+        els.repoText.textContent = data.repoUrl || 'Not configured';
+      }
+
+      const isOnline = String(data.status || '').toLowerCase().includes('connected & online');
+      els.statusBadge.classList.toggle('pending', !isOnline);
+      els.badgeLabel.textContent = isOnline ? 'Online' : 'Starting';
+
+      if (data.pairingCode) {
+        els.pairingBox.hidden = false;
+        els.pairingCode.textContent = data.pairingCode;
+      } else {
+        els.pairingBox.hidden = true;
+        els.pairingCode.textContent = '';
+      }
+
+      els.updatedAt.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderState(data);
+      } catch {}
+    }
+
+    els.copyBtn.addEventListener('click', async () => {
+      const code = els.pairingCode.textContent.trim();
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        els.copyBtn.textContent = 'Copied';
+        setTimeout(() => {
+          els.copyBtn.textContent = 'Copy Code';
+        }, 1500);
+      } catch {}
+    });
+
+    refreshStatus();
+    setInterval(refreshStatus, 4000);
+  </script>
+</body>
+</html>
