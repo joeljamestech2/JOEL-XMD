@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { File as MegaFile } from 'megajs';
-import config from './config.js';
+import config from './../config.js';
 
 function writeDecodedSession(sessionDir, rawBuffer) {
   const parsed = JSON.parse(rawBuffer.toString('utf8'));
