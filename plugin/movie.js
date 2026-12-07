@@ -2,7 +2,7 @@ export default {
   command: 'movie',
   aliases: ['moviedl', 'moviedownload', 'cinemax'],
   category: 'download',
-  description: 'Search movies, send info with cover thumbnail, then send the downloadable video link or file.',
+  description: 'Search movies, send info with cover thumbnail, then download and send the video.',
   usage: 'movie <search query> | movie <subjectId>',
 
   async execute({ sock, m, from, text, prefix }) {
@@ -52,6 +52,7 @@ export default {
         return sock.sendMessage(from, { text: `No video download links available for this movie.` }, { quoted: m });
       }
 
+      // Pick highest quality (e.g. 480p or 360p)
       const bestDownload = downloads.find((d) => d.quality === '480p') || downloads.find((d) => d.quality === '360p') || downloads[0];
 
       // 1. Send movie info with cover thumbnail first
@@ -67,8 +68,7 @@ export default {
         `🎭 Genre: ${genre}`,
         `🆔 Subject ID: \`${subjectId}\``,
         ``,
-        `📥 *Download Links (${bestDownload.quality}):*`,
-        `🔗 ${bestDownload.url}`
+        `📥 Sending video (${bestDownload.quality})...`
       ].join('\n');
 
       if (coverUrl) {
@@ -78,29 +78,21 @@ export default {
             image: { url: coverUrl },
             caption
           },
-          { quoted: m, rawFont: true }
+          { quoted: m }
         );
       } else {
         await sock.sendMessage(from, { text: caption }, { quoted: m, rawFont: true });
       }
 
-      // 2. Try sending video buffer, fallback to sending direct stream URL if WhatsApp media server blocks direct CDN streaming
-      try {
-        await sock.sendMessage(
-          from,
-          {
-            video: { url: bestDownload.url },
-            caption: `🎥 *${title}* (${bestDownload.quality})`
-          },
-          { quoted: m }
-        );
-      } catch {
-        await sock.sendMessage(
-          from,
-          { text: `Direct video upload skipped due to CDN restrictions. Use the direct link above to download.` },
-          { quoted: m }
-        );
-      }
+      // 2. Send the downloaded video file
+      await sock.sendMessage(
+        from,
+        {
+          video: { url: bestDownload.url },
+          caption: `🎥 *${title}* (${bestDownload.quality})`
+        },
+        { quoted: m }
+      );
 
       return undefined;
     } catch (err) {
