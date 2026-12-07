@@ -2,7 +2,7 @@ export default {
   command: 'movie',
   aliases: ['moviedl', 'moviedownload', 'cinemax'],
   category: 'download',
-  description: 'Search movies/series and automatically download & send the first result video from Cinemax API.',
+  description: 'Search movies, send info with cover thumbnail, then download and send the video.',
   usage: 'movie <search query> | movie <subjectId>',
 
   async execute({ sock, m, from, text, prefix }) {
@@ -17,13 +17,16 @@ export default {
       );
     }
 
+    const apiKey = 'cx_1a51f9207960f0c83ffccfae142e70f49fe81a205d953d7e';
+
     try {
+      let movieData = null;
       let subjectId = query;
 
       // Check if query is NOT a subjectId (so we search first)
       if (!/^\d{10,}$/.test(query)) {
         await sock.sendMessage(from, { text: `Searching movies for "${query}"...` }, { quoted: m });
-        const searchUrl = `https://moviebox-pi-six.vercel.app/api/v1/movies/search?q=${encodeURIComponent(query)}&page=1&perPage=10&apikey=cx_1a51f9207960f0c83ffccfae142e70f49fe81a205d953d7e`;
+        const searchUrl = `https://moviebox-pi-six.vercel.app/api/v1/movies/search?q=${encodeURIComponent(query)}&page=1&perPage=10&apikey=${apiKey}`;
         const searchRes = await fetch(searchUrl);
         if (!searchRes.ok) throw new Error(`Search API HTTP ${searchRes.status}`);
         const searchJson = await searchRes.json();
@@ -33,20 +36,14 @@ export default {
           return sock.sendMessage(from, { text: `No movies found for "${query}".` }, { quoted: m });
         }
 
-        subjectId = results[0].id;
-        await sock.sendMessage(
-          from,
-          {
-            text: `Found: *${results[0].title}* (${results[0].year || 'N/A'})\nDownloading video...`
-          },
-          { quoted: m }
-        );
-      } else {
-        await sock.sendMessage(from, { text: `Fetching movie download links for ID ${subjectId}...` }, { quoted: m });
+        movieData = results[0];
+        subjectId = movieData.id;
       }
 
-      // Fetch download links
-      const downloadRes = await fetch(`https://moviebox-pi-six.vercel.app/api/v1/movies/download?subjectId=${subjectId}&season=0&episode=0`);
+      // Fetch download links using the requested download endpoint format with apikey
+      await sock.sendMessage(from, { text: `Fetching download links for subjectId ${subjectId}...` }, { quoted: m });
+      const downloadUrl = `https://moviebox-pi-six.vercel.app/api/v1/movies/download?subjectId=${subjectId}&season=0&episode=0&apikey=${apiKey}`;
+      const downloadRes = await fetch(downloadUrl);
       if (!downloadRes.ok) throw new Error(`Download API HTTP ${downloadRes.status}`);
       const downloadJson = await downloadRes.json();
       const downloads = downloadJson?.data?.downloads || [];
@@ -55,14 +52,44 @@ export default {
         return sock.sendMessage(from, { text: `No video download links available for this movie.` }, { quoted: m });
       }
 
-      // Pick highest quality (or first available)
+      // Pick highest quality (e.g. 480p or 360p)
       const bestDownload = downloads.find((d) => d.quality === '480p') || downloads.find((d) => d.quality === '360p') || downloads[0];
 
+      // 1. Send movie info with cover thumbnail first
+      const title = movieData?.title || `Movie ID: ${subjectId}`;
+      const year = movieData?.year || 'N/A';
+      const rating = movieData?.rating || 'N/A';
+      const genre = movieData?.genre || 'N/A';
+      const coverUrl = movieData?.cover;
+
+      const caption = [
+        `🎬 *${title}* (${year})`,
+        `⭐ Rating: ${rating}`,
+        `🎭 Genre: ${genre}`,
+        `🆔 Subject ID: \`${subjectId}\``,
+        ``,
+        `📥 Sending video (${bestDownload.quality})...`
+      ].join('\n');
+
+      if (coverUrl) {
+        await sock.sendMessage(
+          from,
+          {
+            image: { url: coverUrl },
+            caption
+          },
+          { quoted: m }
+        );
+      } else {
+        await sock.sendMessage(from, { text: caption }, { quoted: m, rawFont: true });
+      }
+
+      // 2. Send the downloaded video file
       await sock.sendMessage(
         from,
         {
           video: { url: bestDownload.url },
-          caption: `🎬 *Cinemax Movie Download*\nQuality: ${bestDownload.quality}`
+          caption: `🎥 *${title}* (${bestDownload.quality})`
         },
         { quoted: m }
       );
