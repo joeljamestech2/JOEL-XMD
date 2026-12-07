@@ -2,7 +2,7 @@ export default {
   command: 'porn',
   aliases: ['xnxx', 'pornbrowser', 'adultsearch'],
   category: 'owner',
-  description: 'Search XNXX adult videos and send random results with cover thumbnail and direct link.',
+  description: 'Search XNXX adult videos and send 3 random results with cover thumbnails and direct links.',
   usage: 'porn <search query> (e.g. porn cum)',
 
   async execute({ sock, m, from, text, isOwner, prefix }) {
@@ -13,7 +13,7 @@ export default {
     const query = text.trim() || 'cum';
 
     try {
-      await sock.sendMessage(from, { text: `Searching adult videos for "${query}"...` }, { quoted: m });
+      await sock.sendMessage(from, { text: `Searching 3 adult videos for "${query}"...` }, { quoted: m });
 
       const apiUrl = `https://api.omegatech.app/api/Porn/Xnxx?action=search&query=${encodeURIComponent(query)}`;
       const res = await fetch(apiUrl);
@@ -25,7 +25,7 @@ export default {
         return sock.sendMessage(from, { text: `No videos found for "${query}".` }, { quoted: m });
       }
 
-      // Pick random results (up to 3 or 5)
+      // Pick exactly 3 random unique results
       const shuffled = results.sort(() => 0.5 - Math.random());
       const selected = shuffled.slice(0, Math.min(3, shuffled.length));
 
