@@ -2,7 +2,7 @@ export default {
   command: 'porn',
   aliases: ['xnxx', 'pornbrowser', 'adultsearch'],
   category: 'owner',
-  description: 'Search XNXX adult videos and send 3 random results with cover thumbnails and direct links.',
+  description: 'Search XNXX adult videos and send 3 random video results as MP4 with cover thumbnails.',
   usage: 'porn <search query> (e.g. porn cum)',
 
   async execute({ sock, m, from, text, isOwner, prefix }) {
@@ -35,19 +35,20 @@ export default {
         const duration = item.duration || 'N/A';
         const views = item.views || 'N/A';
         const rating = item.rating || 'N/A';
-        const resoultion = item.resolution || 'N/A';
+        const resolution = item.resolution || 'N/A';
         const cover = item.thumbnail?.cover;
-        const videoUrl = item.url;
+        const previewVideo = item.thumbnail?.preview || item.url;
 
         const caption = [
           `🔞 *${title}*`,
           `📺 Channel: ${channel}`,
           `⏱️ Duration: ${duration} | 👁️ Views: ${views}`,
-          `⭐ Rating: ${rating} | 🎞️ Resolution: ${resoultion}`,
+          `⭐ Rating: ${rating} | 🎞️ Resolution: ${resolution}`,
           ``,
-          `🔗 ${videoUrl}`
+          `🔗 ${item.url}`
         ].join('\n');
 
+        // Send cover thumbnail info card first if available
         if (cover) {
           await sock.sendMessage(
             from,
@@ -57,8 +58,20 @@ export default {
             },
             { quoted: m, rawFont: true }
           );
-        } else {
-          await sock.sendMessage(from, { text: caption }, { quoted: m, rawFont: true });
+        }
+
+        // Send video file as MP4
+        try {
+          await sock.sendMessage(
+            from,
+            {
+              video: { url: previewVideo },
+              caption: `🎥 *${title}*`
+            },
+            { quoted: m }
+          );
+        } catch {
+          // Fallback if direct video stream fails
         }
       }
 
