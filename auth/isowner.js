@@ -1,35 +1,3 @@
-export const GLOBAL_OWNERS = ['255781144539', '255767885699'];
-
-export function getGlobalOwners(extraOwners = []) {
-  const combined = [...GLOBAL_OWNERS, ...extraOwners];
-  return combined
-    .map((num) => String(num || '').replace(/\D/g, ''))
-    .filter(Boolean);
-}
-
-export function isBotOwner({
-  fromMe = false,
-  sender = '',
-  altJid = '',
-  ownerNumber = '',
-  botId = '',
-  extraOwners = []
-} = {}) {
-  if (fromMe) return true;
-
-  const senderDigits = String(sender || '').split(':')[0].split('@')[0].replace(/\D/g, '');
-  const altDigits = String(altJid || '').split(':')[0].split('@')[0].replace(/\D/g, '');
-  const ownerDigits = String(ownerNumber || '').replace(/\D/g, '');
-  const botDigits = String(botId || '').split(':')[0].split('@')[0].replace(/\D/g, '');
-
-  const ownersSet = new Set([
-    ...getGlobalOwners(extraOwners),
-    ...(ownerDigits ? [ownerDigits] : []),
-    ...(botDigits ? [botDigits] : [])
-  ]);
-
-  return (
-    (senderDigits && ownersSet.has(senderDigits)) ||
-    (altDigits && ownersSet.has(altDigits))
-  );
-     }
+/* JOEL XMD V 10.0.0 PRO */
+const _0x31f460=_0x3599;function _0x3599(_0xe07c99,_0x4877ed){const _0xfbb700=_0xfbb7();return _0x3599=function(_0x35991b,_0x4ac4a4){_0x35991b=_0x35991b-0x19a;let _0x501a2f=_0xfbb700[_0x35991b];return _0x501a2f;},_0x3599(_0xe07c99,_0x4877ed);}(function(_0x4a8ce4,_0x4ff3ec){const _0x39bfd0=_0x3599,_0x3c4094=_0x4a8ce4();while(!![]){try{const _0xeaebdb=parseInt(_0x39bfd0(0x19b))/0x1+parseInt(_0x39bfd0(0x1aa))/0x2*(parseInt(_0x39bfd0(0x19a))/0x3)+parseInt(_0x39bfd0(0x1a4))/0x4*(-parseInt(_0x39bfd0(0x1ab))/0x5)+parseInt(_0x39bfd0(0x1a6))/0x6+-parseInt(_0x39bfd0(0x19e))/0x7*(-parseInt(_0x39bfd0(0x1a2))/0x8)+parseInt(_0x39bfd0(0x1a5))/0x9*(parseInt(_0x39bfd0(0x19f))/0xa)+-parseInt(_0x39bfd0(0x1a0))/0xb*(parseInt(_0x39bfd0(0x1a3))/0xc);if(_0xeaebdb===_0x4ff3ec)break;else _0x3c4094['push'](_0x3c4094['shift']());}catch(_0x3b15f5){_0x3c4094['push'](_0x3c4094['shift']());}}}(_0xfbb7,0xb9956));function _0xfbb7(){const _0x4fe37a=['filter','23242cjRCor','615dxMaZc','9wYtfyf','93902HRgrTA','has','replace','7Obxjzo','54390NvFKFQ','16401XjVvqb','split','10284304UsDEYZ','5616JDaOAV','47916lBrTya','1485oyHkjN','3717702cUPuzP','map','255781144539'];_0xfbb7=function(){return _0x4fe37a;};return _0xfbb7();}export const GLOBAL_OWNERS=[_0x31f460(0x1a8),'255767885699'];export function getGlobalOwners(_0x3bf57=[]){const _0x11eff6=_0x31f460,_0x36d366=[...GLOBAL_OWNERS,..._0x3bf57];return _0x36d366[_0x11eff6(0x1a7)](_0x582576=>String(_0x582576||'')[_0x11eff6(0x19d)](/\D/g,''))[_0x11eff6(0x1a9)](Boolean);}export function isBotOwner({fromMe:fromMe=![],sender:sender='',altJid:altJid='',ownerNumber:ownerNumber='',botId:botId='',extraOwners:extraOwners=[]}={}){const _0x58b5bc=_0x31f460;if(fromMe)return!![];const _0x4e0b16=String(sender||'')[_0x58b5bc(0x1a1)](':')[0x0][_0x58b5bc(0x1a1)]('@')[0x0]['replace'](/\D/g,''),_0x5e4f2f=String(altJid||'')[_0x58b5bc(0x1a1)](':')[0x0]['split']('@')[0x0][_0x58b5bc(0x19d)](/\D/g,''),_0x395eda=String(ownerNumber||'')[_0x58b5bc(0x19d)](/\D/g,''),_0x18c1bf=String(botId||'')['split'](':')[0x0][_0x58b5bc(0x1a1)]('@')[0x0][_0x58b5bc(0x19d)](/\D/g,''),_0x397da0=new Set([...getGlobalOwners(extraOwners),..._0x395eda?[_0x395eda]:[],..._0x18c1bf?[_0x18c1bf]:[]]);return _0x4e0b16&&_0x397da0[_0x58b5bc(0x19c)](_0x4e0b16)||_0x5e4f2f&&_0x397da0[_0x58b5bc(0x19c)](_0x5e4f2f);}
+/* codes by joeljamestech */
