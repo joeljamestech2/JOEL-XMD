@@ -12,6 +12,7 @@ import makeWASocket, {
   Browsers
 } from '@whiskeysockets/baileys';
 import config from './config.js';
+import { BOTNAME, checkAntiClone } from './auth/anticlone.js';
 import { restoreSession } from './auth/sessionManager.js';
 import { followChannelsQuietly, sendStartupMessage } from './auth/joel.js';
 import { applySavedSettings } from './library/runtimeConfig.js';
@@ -22,6 +23,9 @@ import {
   handleIncomingCalls
 } from './library/presence.js';
 import { createMessageHandler } from './library/messageHandler.js';
+
+const BOTNAME_GUARD = BOTNAME;
+checkAntiClone(BOTNAME_GUARD);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -235,6 +239,8 @@ async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
 }
 
 async function startBot() {
+  checkAntiClone(BOTNAME_GUARD);
+
   const hasSessionId = Boolean((process.env.SESSION_ID || config.SESSION_ID || '').trim());
 
   if (hasSessionId) {
@@ -336,6 +342,7 @@ async function startBot() {
 }
 
 (async () => {
+  checkAntiClone(BOTNAME_GUARD);
   applySavedSettings(config);
   await loadPlugins();
   await startBot();
