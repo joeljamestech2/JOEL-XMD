@@ -1,10 +1,11 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const API_URL = 'https://joelxmd.vercel.app/api/ai/kimi';
 const HISTORY_FILE = path.resolve(process.cwd(), 'mchenya_history.json');
 const MAX_STORED_TURNS = 30;
 const MAX_PROMPT_TURNS = 15;
+const COMMAND_NAMES = new Set(['mchenya', 'mchenyaai', 'chenya']);
 
 if (globalThis.__mchenyaEnabled == null) {
   globalThis.__mchenyaEnabled = true;
@@ -23,11 +24,24 @@ function readAllHistory() {
 }
 
 function writeAllHistory(data) {
+  fs.mkdirSync(path.dirname(HISTORY_FILE), { recursive: true });
   fs.writeFileSync(HISTORY_FILE, JSON.stringify(data, null, 2), 'utf8');
 }
 
 function clipText(str, max = 500) {
-  return str.length > max ? `${str.slice(0, max)}...` : str;
+  const s = String(str ?? '');
+  return s.length > max ? `${s.slice(0, max)}...` : s;
+}
+
+function extractQuotedText(m) {
+  const quotedMsg = m?.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+  return (
+    quotedMsg?.conversation ||
+    quotedMsg?.extendedTextMessage?.text ||
+    quotedMsg?.imageMessage?.caption ||
+    quotedMsg?.videoMessage?.caption ||
+    ''
+  ).trim();
 }
 
 async function askWithHistory(sessionKey, userMessage) {
@@ -48,10 +62,14 @@ async function askWithHistory(sessionKey, userMessage) {
     headers: { 'User-Agent': 'JOEL-XMD/1.0' },
     signal: AbortSignal.timeout(20000)
   });
-  if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-  const json = await res.json();
 
+  if (!res.ok) {
+    throw new Error(`API HTTP ${res.status}`);
+  }
+
+  const json = await res.json();
   const reply = json?.result?.data?.result || json?.result?.response || json?.text;
+
   if (!reply) {
     throw new Error('Invalid response structure from Mchenya AI API');
   }
@@ -65,7 +83,28 @@ async function askWithHistory(sessionKey, userMessage) {
   allHistory[sessionKey] = nextHistory;
   writeAllHistory(allHistory);
 
-  return reply;
+  return String(reply);
+}
+
+async function runMchenyaPrompt({ sock, m, from, sender, userPrompt }) {
+  const sessionKey = `mchenya:${from}:${sender}`;
+
+  try {
+    try {
+      await sock.sendPresenceUpdate('composing', from);
+    } catch {
+      // Ignore presence update errors
+    }
+
+    const reply = await askWithHistory(sessionKey, userPrompt);
+    return sock.sendMessage(from, { text: reply }, { quoted: m, rawFont: true });
+  } catch (err) {
+    return sock.sendMessage(
+      from,
+      { text: `Mchenya AI failed: ${err?.message || 'Unknown error'}` },
+      { quoted: m }
+    );
+  }
 }
 
 export default {
@@ -75,58 +114,83 @@ export default {
   description: 'Mchenya AI assistant with persistent conversation memory and auto-reply support.',
   usage: 'mchenya <on|off|reset|prompt>',
 
-  async execute({ sock, m, from, sender, text, prefix, command }) {
-    const trimmed = text.trim().toLowerCase();
+  async execute({ sock, m, from, sender, text = '', prefix = '.', command = '' }) {
+    const rawText = String(text || '').trim();
+    const lower = rawText.toLowerCase();
+    const isExplicitCommand = COMMAND_NAMES.has(String(command || '').toLowerCase());
 
-    // Handle configuration toggles via .mchenya on / .mchenya off / conf mchenya on / etc.
-    if (trimmed === 'on' || trimmed === 'mchenya on') {
+    if (lower === 'on' || lower === 'mchenya on') {
       globalThis.__mchenyaEnabled = true;
-      return sock.sendMessage(from, { text: '🤖 *Mchenya AI* is now *ON* and remembering conversations.' }, { quoted: m });
+      return sock.sendMessage(
+        from,
+        { text: '🤖 *Mchenya AI* is now *ON* and remembering conversations.' },
+        { quoted: m }
+      );
     }
-    if (trimmed === 'off' || trimmed === 'mchenya off') {
+
+    if (lower === 'off' || lower === 'mchenya off') {
       globalThis.__mchenyaEnabled = false;
-      return sock.sendMessage(from, { text: '🤖 *Mchenya AI* is now *OFF*.' }, { quoted: m });
+      return sock.sendMessage(
+        from,
+        { text: '🤖 *Mchenya AI* is now *OFF*.' },
+        { quoted: m }
+      );
     }
 
     const sessionKey = `mchenya:${from}:${sender}`;
 
-    if (trimmed === 'reset' || trimmed === 'clear') {
+    if (lower === 'reset' || lower === 'clear') {
       const allHistory = readAllHistory();
       delete allHistory[sessionKey];
       writeAllHistory(allHistory);
-      return sock.sendMessage(from, { text: '🧹 *Mchenya AI* conversation memory has been cleared.' }, { quoted: m });
+      return sock.sendMessage(
+        from,
+        { text: '🧹 *Mchenya AI* conversation memory has been cleared.' },
+        { quoted: m }
+      );
     }
 
-    // If Mchenya is OFF, only respond if explicitly invoked with command prefix
-    if (!globalThis.__mchenyaEnabled && command !== 'mchenya' && command !== 'mchenyaai' && command !== 'chenya') {
+    if (!globalThis.__mchenyaEnabled && !isExplicitCommand) {
       return;
     }
 
-    const quotedMsg = m.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const quotedText =
-      quotedMsg?.conversation ||
-      quotedMsg?.extendedTextMessage?.text ||
-      '';
-    const userPrompt = text.trim() || quotedText.trim();
+    const quotedText = extractQuotedText(m);
+    const userPrompt = rawText || quotedText;
 
     if (!userPrompt) {
       if (!globalThis.__mchenyaEnabled) return;
       return sock.sendMessage(
         from,
-        { text: `🤖 *Mchenya AI Status:* ${globalThis.__mchenyaEnabled ? 'ON' : 'OFF'}\n\nUsage:\n• ${prefix}mchenya on\n• ${prefix}mchenya off\n• ${prefix}mchenya reset\n• ${prefix}mchenya <prompt>` },
+        {
+          text:
+            `🤖 *Mchenya AI Status:* ${globalThis.__mchenyaEnabled ? 'ON' : 'OFF'}\n\n` +
+            `Usage:\n` +
+            `• ${prefix}mchenya on\n` +
+            `• ${prefix}mchenya off\n` +
+            `• ${prefix}mchenya reset\n` +
+            `• ${prefix}mchenya <prompt>\n` +
+            `• Or just send a normal message like "hi" when ON`
+        },
         { quoted: m }
       );
     }
 
-    try {
-      const reply = await askWithHistory(sessionKey, userPrompt);
-      return sock.sendMessage(from, { text: String(reply) }, { quoted: m, rawFont: true });
-    } catch (err) {
-      return sock.sendMessage(
-        from,
-        { text: `Mchenya AI failed: ${err?.message || 'Unknown error'}` },
-        { quoted: m }
-      );
-    }
+    return runMchenyaPrompt({ sock, m, from, sender, userPrompt });
+  },
+
+  async onMessage({ sock, m, from, sender, body = '', prefix = '.' }) {
+    if (!globalThis.__mchenyaEnabled) return false;
+
+    const trimmed = String(body || '').trim();
+    if (!trimmed) return false;
+
+    // Avoid hijacking prefixed commands meant for other plugins
+    if (prefix && trimmed.startsWith(prefix)) return false;
+
+    const userPrompt = trimmed || extractQuotedText(m);
+    if (!userPrompt) return false;
+
+    await runMchenyaPrompt({ sock, m, from, sender, userPrompt });
+    return true;
   }
 };
