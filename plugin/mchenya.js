@@ -184,7 +184,6 @@ export default {
     const trimmed = String(body || '').trim();
     if (!trimmed) return false;
 
-    // Avoid hijacking prefixed commands meant for other plugins
     if (prefix && trimmed.startsWith(prefix)) return false;
 
     const userPrompt = trimmed || extractQuotedText(m);
