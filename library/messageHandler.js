@@ -1,12 +1,44 @@
 import { isBotOwner } from '../auth/isowner.js';
-import { formatForUser } from '../library/fonts.js';
-import { applyChatPresence } from '../library/presence.js';
+import { formatForUser } from './fonts.js';
+import { applyChatPresence } from './presence.js';
 import {
   isFlagEnabled,
   markReadIfEnabled,
   handleStatusAutomation
-} from '../library/statusAutomation.js';
-import { applyMessageReact } from '../library/autoReact.js';
+} from './statusAutomation.js';
+import { applyMessageReact } from './autoReact.js';
+
+const recentBotTexts = new Set();
+const seenMessageIds = new Set();
+
+function trackBotText(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  recentBotTexts.add(clean);
+  if (recentBotTexts.size > 200) {
+    const oldest = recentBotTexts.values().next().value;
+    recentBotTexts.delete(oldest);
+  }
+}
+
+function isBotEcho(m, body) {
+  if (!m?.key?.fromMe) return false;
+  if (m.key?.id && seenMessageIds.has(m.key.id)) return true;
+  const clean = String(body || '').trim();
+  if (clean && recentBotTexts.has(clean)) return true;
+  return false;
+}
+
+function markSeenMessage(msgId) {
+  if (!msgId) return false;
+  if (seenMessageIds.has(msgId)) return true;
+  seenMessageIds.add(msgId);
+  if (seenMessageIds.size > 1000) {
+    const oldest = seenMessageIds.values().next().value;
+    seenMessageIds.delete(oldest);
+  }
+  return false;
+}
 
 function unwrapMessage(msg) {
   if (!msg) return msg;
@@ -63,19 +95,28 @@ export function createStyledSocket(sock, sender, reactToChannel, config) {
           reactToChannel(target, jid, messageKey, emoji || config.AUTO_STATUS_REACT_EMOJI || '🐶');
       }
       if (prop === 'sendMessage') {
-        return (jid, content, options = {}) => {
+        return async (jid, content, options = {}) => {
           const { rawFont, ...baileysOptions } = options || {};
-          if (!rawFont && content && typeof content === 'object') {
-            const nextContent = { ...content };
-            if (typeof nextContent.text === 'string') {
-              nextContent.text = formatForUser(sender, nextContent.text);
+          const nextContent = content && typeof content === 'object' ? { ...content } : content;
+
+          if (nextContent && typeof nextContent === 'object') {
+            if (!rawFont) {
+              if (typeof nextContent.text === 'string') {
+                nextContent.text = formatForUser(sender, nextContent.text);
+              }
+              if (typeof nextContent.caption === 'string') {
+                nextContent.caption = formatForUser(sender, nextContent.caption);
+              }
             }
-            if (typeof nextContent.caption === 'string') {
-              nextContent.caption = formatForUser(sender, nextContent.caption);
-            }
-            return target.sendMessage(jid, nextContent, baileysOptions);
+            if (typeof nextContent.text === 'string') trackBotText(nextContent.text);
+            if (typeof nextContent.caption === 'string') trackBotText(nextContent.caption);
           }
-          return target.sendMessage(jid, content, baileysOptions);
+
+          const sent = await target.sendMessage(jid, nextContent, baileysOptions);
+          if (sent?.key?.id) {
+            seenMessageIds.add(sent.key.id);
+          }
+          return sent;
         };
       }
       const value = Reflect.get(target, prop, receiver);
@@ -102,6 +143,7 @@ export function createMessageHandler({
 
     for (const m of messages) {
       if (!m || !m.message) continue;
+      if (markSeenMessage(m.key?.id)) continue;
 
       // Store raw message first so quoted view-once/status lookups keep full context
       storeMessage?.(m);
@@ -147,7 +189,7 @@ export function createMessageHandler({
       });
 
       const body = extractBody(m.message);
-      const prefix = config.PREFIX || '.';
+      const prefix = config.PREFIX || '*';
       const isPrefixed = Boolean(prefix) && body.startsWith(prefix);
       const styledSock = createStyledSocket(sock, sender, reactToChannel, config);
 
@@ -189,8 +231,8 @@ export function createMessageHandler({
         continue;
       }
 
-      // 2. Unprefixed message hooks (e.g., Mchenya auto-reply)
-      if (m.key?.fromMe) continue;
+      // 2. Unprefixed message hooks (skip bot's own sent replies to avoid loops)
+      if (isBotEcho(m, body)) continue;
       if (config.MODE === 'private' && !isOwner) continue;
 
       const seenPlugins = new Set();
@@ -221,4 +263,4 @@ export function createMessageHandler({
       }
     }
   };
-}
+  }
