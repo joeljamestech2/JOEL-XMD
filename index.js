@@ -21,7 +21,7 @@ import {
   stopOnlineHeartbeat,
   handleIncomingCalls
 } from './library/presence.js';
-import { createMessageHandler } from './lib/messageHandler.js';
+import { createMessageHandler } from './library/messageHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
