@@ -114,7 +114,7 @@ export default {
   description: 'Mchenya AI assistant with persistent conversation memory and auto-reply support.',
   usage: 'mchenya <on|off|reset|prompt>',
 
-  async execute({ sock, m, from, sender, text = '', prefix = '.', command = '' }) {
+  async execute({ sock, m, from, sender, text = '', prefix = '*', command = '' }) {
     const rawText = String(text || '').trim();
     const lower = rawText.toLowerCase();
     const isExplicitCommand = COMMAND_NAMES.has(String(command || '').toLowerCase());
@@ -178,7 +178,7 @@ export default {
     return runMchenyaPrompt({ sock, m, from, sender, userPrompt });
   },
 
-  async onMessage({ sock, m, from, sender, body = '', prefix = '.' }) {
+  async onMessage({ sock, m, from, sender, body = '', prefix = '*' }) {
     if (!globalThis.__mchenyaEnabled) return false;
 
     const trimmed = String(body || '').trim();
