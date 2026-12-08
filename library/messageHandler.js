@@ -145,7 +145,6 @@ export function createMessageHandler({
       if (!m || !m.message) continue;
       if (markSeenMessage(m.key?.id)) continue;
 
-      // Store raw message first so quoted view-once/status lookups keep full context
       storeMessage?.(m);
       m.message = unwrapMessage(m.message);
 
@@ -233,7 +232,6 @@ export function createMessageHandler({
 
       // 2. Unprefixed message hooks (skip bot's own sent replies to avoid loops)
       if (isBotEcho(m, body)) continue;
-      if (config.MODE === 'private' && !isOwner) continue;
 
       const seenPlugins = new Set();
       for (const plugin of plugins.values()) {
@@ -241,6 +239,9 @@ export function createMessageHandler({
         seenPlugins.add(plugin);
 
         if (typeof plugin.onMessage !== 'function') continue;
+
+        // Allow plugins marked allowInPrivateMode (like Mchenya) to reply to all chats
+        if (config.MODE === 'private' && !isOwner && !plugin.allowInPrivateMode) continue;
 
         try {
           const handled = await plugin.onMessage({
@@ -263,4 +264,4 @@ export function createMessageHandler({
       }
     }
   };
-  }
+}
