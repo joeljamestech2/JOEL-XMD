@@ -14,22 +14,14 @@ import makeWASocket, {
 import config from './config.js';
 import { restoreSession } from './auth/sessionManager.js';
 import { followChannelsQuietly, sendStartupMessage } from './auth/joel.js';
-import { isBotOwner } from './auth/isowner.js';
-import { formatForUser } from './library/fonts.js';
 import { applySavedSettings } from './library/runtimeConfig.js';
 import {
   getPresenceMode,
   startOnlineHeartbeat,
   stopOnlineHeartbeat,
-  applyChatPresence,
   handleIncomingCalls
 } from './library/presence.js';
-import {
-  isFlagEnabled,
-  markReadIfEnabled,
-  handleStatusAutomation
-} from './library/statusAutomation.js';
-import { applyMessageReact } from './library/autoReact.js';
+import { createMessageHandler } from './lib/messageHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -76,18 +68,6 @@ function storeMessage(m) {
       }
     }
   }
-}
-
-// Unwrap Ephemeral / ViewOnce Messages so commands work in disappearing-message chats
-function unwrapMessage(msg) {
-  if (!msg) return msg;
-  let m = msg;
-  if (m.ephemeralMessage) m = m.ephemeralMessage.message;
-  if (m.viewOnceMessage) m = m.viewOnceMessage.message;
-  if (m.viewOnceMessageV2) m = m.viewOnceMessageV2.message;
-  if (m.viewOnceMessageV2Extension) m = m.viewOnceMessageV2Extension.message;
-  if (m.documentWithCaptionMessage) m = m.documentWithCaptionMessage.message;
-  return m;
 }
 
 // Helper to react on WhatsApp channels / newsletters
@@ -214,6 +194,14 @@ async function loadPlugins() {
   }
 }
 
+const handleIncomingMessages = createMessageHandler({
+  config,
+  plugins,
+  reloadPlugins: loadPlugins,
+  storeMessage,
+  reactToChannel
+});
+
 let pairingRequested = false;
 
 async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
@@ -244,35 +232,6 @@ async function requestPairingWithRetry(sock, cleanNumber, attempt = 1) {
       pairingRequested = false;
     }
   }
-}
-
-function createStyledSocket(sock, sender) {
-  return new Proxy(sock, {
-    get(target, prop, receiver) {
-      if (prop === 'reactToChannel') {
-        return (jid, messageKey, emoji) =>
-          reactToChannel(target, jid, messageKey, emoji || config.AUTO_STATUS_REACT_EMOJI || '🐶');
-      }
-      if (prop === 'sendMessage') {
-        return (jid, content, options = {}) => {
-          const { rawFont, ...baileysOptions } = options || {};
-          if (!rawFont && content && typeof content === 'object') {
-            const nextContent = { ...content };
-            if (typeof nextContent.text === 'string') {
-              nextContent.text = formatForUser(sender, nextContent.text);
-            }
-            if (typeof nextContent.caption === 'string') {
-              nextContent.caption = formatForUser(sender, nextContent.caption);
-            }
-            return target.sendMessage(jid, nextContent, baileysOptions);
-          }
-          return target.sendMessage(jid, content, baileysOptions);
-        };
-      }
-      const value = Reflect.get(target, prop, receiver);
-      return typeof value === 'function' ? value.bind(target) : value;
-    }
-  });
 }
 
 async function startBot() {
@@ -371,111 +330,8 @@ async function startBot() {
     await handleIncomingCalls(sock, calls, config);
   });
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
-
-    const autoStatusReactEnabled = isFlagEnabled(
-      process.env.AUTO_STATUS_REACT,
-      config.AUTO_STATUS_REACT,
-      false
-    );
-
-    for (const m of messages) {
-      if (!m || !m.message) continue;
-
-      // Store raw message first so quoted view-once/status lookups keep full context
-      storeMessage(m);
-      m.message = unwrapMessage(m.message);
-      await markReadIfEnabled(sock, m, config);
-
-      if (await handleStatusAutomation(sock, m, config)) continue;
-
-      if (m.key.remoteJid && m.key.remoteJid.endsWith('@newsletter')) {
-        try {
-          if (autoStatusReactEnabled && config.AUTO_STATUS_REACT_EMOJI) {
-            await reactToChannel(sock, m.key.remoteJid, m.key, config.AUTO_STATUS_REACT_EMOJI);
-          }
-        } catch (err) {
-          console.error('[AUTO CHANNEL REACT ERROR]', err);
-        }
-        continue;
-      }
-
-      const from = m.key.remoteJid;
-      await applyMessageReact(sock, m, from, config);
-
-      if (!m.key.fromMe) {
-        await applyChatPresence(sock, from, config);
-      }
-
-      const isGroup = from.endsWith('@g.us');
-      const sender = m.key.fromMe
-        ? (sock.user?.id?.split(':')[0] || '') + '@s.whatsapp.net'
-        : isGroup
-          ? m.key.participant
-          : from;
-
-      const rawAlt = m.key.participantAlt || m.key.remoteJidAlt || '';
-      const isOwner = isBotOwner({
-        fromMe: m.key.fromMe,
-        sender,
-        altJid: rawAlt,
-        ownerNumber: config.OWNER_NUMBER,
-        botId: sock.user?.id
-      });
-
-      const unwrapped = m.message;
-
-      const body =
-        unwrapped?.conversation ||
-        unwrapped?.extendedTextMessage?.text ||
-        unwrapped?.imageMessage?.caption ||
-        unwrapped?.videoMessage?.caption ||
-        unwrapped?.documentMessage?.caption ||
-        '';
-
-      if (!body.startsWith(config.PREFIX)) continue;
-      if (config.MODE === 'private' && !isOwner) continue;
-
-      const args = body.slice(config.PREFIX.length).trim().split(/\s+/);
-      const commandName = (args.shift() || '').toLowerCase();
-      const text = args.join(' ');
-
-      let plugin = plugins.get(commandName);
-      if (!plugin) {
-        for (const p of plugins.values()) {
-          if (Array.isArray(p.aliases) && p.aliases.includes(commandName)) {
-            plugin = p;
-            break;
-          }
-        }
-      }
-
-      if (!plugin) continue;
-
-      const styledSock = createStyledSocket(sock, sender);
-
-      try {
-        await plugin.execute({
-          sock: styledSock,
-          m,
-          from,
-          sender,
-          args,
-          text,
-          command: commandName,
-          prefix: config.PREFIX,
-          isOwner,
-          isGroup,
-          config,
-          plugins,
-          reloadPlugins: loadPlugins
-        });
-      } catch (err) {
-        console.error(`[ERROR] Command ${commandName}:`, err);
-        await styledSock.sendMessage(from, { text: `Error executing *${commandName}*` }, { quoted: m });
-      }
-    }
+  sock.ev.on('messages.upsert', async (upsert) => {
+    await handleIncomingMessages(upsert, sock);
   });
 }
 
