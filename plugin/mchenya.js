@@ -16,13 +16,26 @@ function digitsOnly(val) {
   return String(val || '').replace(/\D/g, '');
 }
 
-function isSpecialBotNumber(sock) {
+function isSpecialBotNumber(sock, config) {
   const jidDigits = digitsOnly(sock?.user?.id?.split(':')[0] || sock?.user?.id?.split('@')[0] || '');
   const lidDigits = digitsOnly(sock?.user?.lid?.split(':')[0] || sock?.user?.lid?.split('@')[0] || '');
-  return jidDigits === BOT_NUMBER || (lidDigits && lidDigits === BOT_NUMBER);
+  const cfgBot = digitsOnly(config?.BOT_NUMBER || '');
+  const cfgOwner = digitsOnly(config?.OWNER_NUMBER || '');
+
+  // If sock.user has phone digits, require match with BOT_NUMBER; if sock.user only has a LID, check config
+  if (jidDigits && jidDigits.length >= 10 && jidDigits.length <= 15 && !sock?.user?.id?.includes('@lid')) {
+    return jidDigits === BOT_NUMBER;
+  }
+
+  return (
+    lidDigits === BOT_NUMBER ||
+    cfgBot === BOT_NUMBER ||
+    cfgOwner === BOT_NUMBER ||
+    jidDigits === BOT_NUMBER
+  );
 }
 
-function parseBooleanFlag(val, fallback = false) {
+function parseBooleanFlag(val, fallback = true) {
   if (typeof val === 'boolean') return val;
   if (typeof val === 'number') return val !== 0;
   if (typeof val === 'string') {
@@ -39,14 +52,17 @@ function isMchenyaEnabled(config) {
   }
   const envVal = process.env.MCHENYA;
   if (envVal !== undefined) {
-    const parsedEnv = parseBooleanFlag(envVal, false);
+    const parsedEnv = parseBooleanFlag(envVal, true);
     globalThis.__mchenyaEnabled = parsedEnv;
     return parsedEnv;
   }
-  const cfgVal = config?.MCHENYA;
-  const parsedCfg = parseBooleanFlag(cfgVal, false);
-  globalThis.__mchenyaEnabled = parsedCfg;
-  return parsedCfg;
+  if (config && Object.prototype.hasOwnProperty.call(config, 'MCHENYA')) {
+    const parsedCfg = parseBooleanFlag(config.MCHENYA, true);
+    globalThis.__mchenyaEnabled = parsedCfg;
+    return parsedCfg;
+  }
+  globalThis.__mchenyaEnabled = true;
+  return true;
 }
 
 function setMchenyaEnabled(config, enabled) {
@@ -213,7 +229,7 @@ export default {
   cmdNumber: CMD_NUMBER,
 
   async execute({ sock, m, from, sender, text = '', prefix = '*', command = '', config }) {
-    if (!isSpecialBotNumber(sock)) return;
+    if (!isSpecialBotNumber(sock, config)) return;
 
     const rawText = String(text || '').trim();
     const lower = rawText.toLowerCase();
@@ -226,7 +242,7 @@ export default {
         {
           text:
             '🤖 *Mchenya AI* is now *ON* (+255 788 837 131).\n' +
-            '• *PM:* Replies to all messages automatically\n' +
+            '• *PM:* Replies to everyone who DMs\n' +
             '• *Groups:* Replies when tagged, replied to, or someone asks for help'
         },
         { quoted: m }
@@ -275,7 +291,7 @@ export default {
             `• ${prefix}chenya off\n` +
             `• ${prefix}chenya reset\n` +
             `• ${prefix}chenya <prompt>\n` +
-            `• *PM:* Replies to every message automatically\n` +
+            `• *PM:* Replies to everyone who DMs\n` +
             `• *Groups:* Replies when @tagged or someone asks for help (English / Swahili)`
         },
         { quoted: m }
@@ -286,7 +302,7 @@ export default {
   },
 
   async onMessage({ sock, m, from, sender, body = '', prefix = '*', isGroup = false, config }) {
-    if (!isSpecialBotNumber(sock)) return false;
+    if (!isSpecialBotNumber(sock, config)) return false;
     if (!isMchenyaEnabled(config)) return false;
 
     const trimmed = String(body || '').trim();
@@ -294,6 +310,8 @@ export default {
 
     if (prefix && trimmed.startsWith(prefix)) return false;
 
+    // In groups: only reply when tagged/replied/called or someone asks for help
+    // In PM (!isGroup): reply to everyone who DMs the bot
     if (isGroup) {
       const triggered = isBotMentionedOrReplied(sock, m, trimmed) || isAskingForHelp(trimmed);
       if (!triggered) return false;
