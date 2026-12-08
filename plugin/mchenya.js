@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 
 const API_URL = 'https://joelxmd.vercel.app/api/ai/kimi';
-const AUTHORIZED_NUMBER = '255788837131';
 const HISTORY_FILE = path.resolve(process.cwd(), 'mchenya_history.json');
 const MAX_STORED_TURNS = 30;
 const MAX_PROMPT_TURNS = 15;
@@ -73,22 +72,18 @@ export default {
   command: 'mchenya',
   aliases: ['mchenyaai', 'chenya'],
   category: 'ai',
-  description: 'Mchenya AI assistant with persistent conversation memory.',
+  description: 'Mchenya AI assistant with persistent conversation memory and auto-reply support.',
   usage: 'mchenya <on|off|reset|prompt>',
 
-  async execute({ sock, m, from, sender, text, prefix }) {
-    const senderDigits = (sender || '').replace(/\D/g, '');
-    if (senderDigits !== AUTHORIZED_NUMBER) {
-      return;
-    }
-
+  async execute({ sock, m, from, sender, text, prefix, command }) {
     const trimmed = text.trim().toLowerCase();
 
-    if (trimmed === 'on') {
+    // Handle configuration toggles via .mchenya on / .mchenya off / conf mchenya on / etc.
+    if (trimmed === 'on' || trimmed === 'mchenya on') {
       globalThis.__mchenyaEnabled = true;
       return sock.sendMessage(from, { text: '🤖 *Mchenya AI* is now *ON* and remembering conversations.' }, { quoted: m });
     }
-    if (trimmed === 'off') {
+    if (trimmed === 'off' || trimmed === 'mchenya off') {
       globalThis.__mchenyaEnabled = false;
       return sock.sendMessage(from, { text: '🤖 *Mchenya AI* is now *OFF*.' }, { quoted: m });
     }
@@ -102,6 +97,11 @@ export default {
       return sock.sendMessage(from, { text: '🧹 *Mchenya AI* conversation memory has been cleared.' }, { quoted: m });
     }
 
+    // If Mchenya is OFF, only respond if explicitly invoked with command prefix
+    if (!globalThis.__mchenyaEnabled && command !== 'mchenya' && command !== 'mchenyaai' && command !== 'chenya') {
+      return;
+    }
+
     const quotedMsg = m.message?.extendedTextMessage?.contextInfo?.quotedMessage;
     const quotedText =
       quotedMsg?.conversation ||
@@ -110,6 +110,7 @@ export default {
     const userPrompt = text.trim() || quotedText.trim();
 
     if (!userPrompt) {
+      if (!globalThis.__mchenyaEnabled) return;
       return sock.sendMessage(
         from,
         { text: `🤖 *Mchenya AI Status:* ${globalThis.__mchenyaEnabled ? 'ON' : 'OFF'}\n\nUsage:\n• ${prefix}mchenya on\n• ${prefix}mchenya off\n• ${prefix}mchenya reset\n• ${prefix}mchenya <prompt>` },
