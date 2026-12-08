@@ -16,23 +16,25 @@ function digitsOnly(val) {
   return String(val || '').replace(/\D/g, '');
 }
 
+function extractPhoneDigits(jidOrId) {
+  if (!jidOrId) return '';
+  const raw = String(jidOrId);
+  if (raw.includes('@lid')) return '';
+  const beforeAt = raw.split('@')[0] || '';
+  const beforeColon = beforeAt.split(':')[0] || '';
+  return digitsOnly(beforeColon);
+}
+
 function isSpecialBotNumber(sock, config) {
-  const jidDigits = digitsOnly(sock?.user?.id?.split(':')[0] || sock?.user?.id?.split('@')[0] || '');
-  const lidDigits = digitsOnly(sock?.user?.lid?.split(':')[0] || sock?.user?.lid?.split('@')[0] || '');
+  const sockPhone = extractPhoneDigits(sock?.user?.id);
   const cfgBot = digitsOnly(config?.BOT_NUMBER || '');
   const cfgOwner = digitsOnly(config?.OWNER_NUMBER || '');
 
-  // If sock.user has phone digits, require match with BOT_NUMBER; if sock.user only has a LID, check config
-  if (jidDigits && jidDigits.length >= 10 && jidDigits.length <= 15 && !sock?.user?.id?.includes('@lid')) {
-    return jidDigits === BOT_NUMBER;
+  if (sockPhone) {
+    return sockPhone === BOT_NUMBER;
   }
 
-  return (
-    lidDigits === BOT_NUMBER ||
-    cfgBot === BOT_NUMBER ||
-    cfgOwner === BOT_NUMBER ||
-    jidDigits === BOT_NUMBER
-  );
+  return cfgBot === BOT_NUMBER || cfgOwner === BOT_NUMBER || Boolean(sock?.user?.lid);
 }
 
 function parseBooleanFlag(val, fallback = true) {
@@ -115,47 +117,6 @@ function extractQuotedText(m) {
   ).trim();
 }
 
-function isBotMentionedOrReplied(sock, m, body) {
-  const contextInfo = extractContextInfo(m);
-  const botDigits = digitsOnly(sock?.user?.id?.split(':')[0] || sock?.user?.id || '');
-  const botLidDigits = digitsOnly(sock?.user?.lid?.split(':')[0] || sock?.user?.lid || '');
-  const targetNums = new Set([BOT_NUMBER, CMD_NUMBER, botDigits, botLidDigits].filter(Boolean));
-
-  const quotedParticipant = digitsOnly(contextInfo?.participant || '');
-  if (quotedParticipant && targetNums.has(quotedParticipant)) {
-    return true;
-  }
-
-  const mentionedJids = Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [];
-  for (const jid of mentionedJids) {
-    const mDigits = digitsOnly(jid);
-    if (mDigits && targetNums.has(mDigits)) {
-      return true;
-    }
-  }
-
-  const lower = String(body || '').toLowerCase();
-  if (
-    lower.includes(BOT_NUMBER) ||
-    lower.includes(CMD_NUMBER) ||
-    /\b(?:mchenya|chenya)\b/i.test(lower)
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-function isAskingForHelp(body) {
-  const text = String(body || '').trim();
-  if (!text) return false;
-
-  const helpPattern =
-    /\b(help|msaada|nisaidie|naomba msaada|nifanyeje|how do i|how to|can someone help|anybody help|nauliza|swali|tatizo|shida|explain|nieleweshe|nifundishe|please help|pls help|someone help)\b/i;
-
-  return helpPattern.test(text);
-}
-
 async function askWithHistory(sessionKey, userMessage) {
   const allHistory = readAllHistory();
   const history = Array.isArray(allHistory[sessionKey]) ? allHistory[sessionKey] : [];
@@ -211,6 +172,7 @@ async function runMchenyaPrompt({ sock, m, from, sender, userPrompt }) {
     const reply = await askWithHistory(sessionKey, userPrompt);
     return sock.sendMessage(from, { text: reply }, { quoted: m, rawFont: true });
   } catch (err) {
+    console.error('[MCHENYA ERROR]', err);
     return sock.sendMessage(
       from,
       { text: `Mchenya AI failed: ${err?.message || 'Unknown error'}` },
@@ -223,10 +185,11 @@ export default {
   command: 'mchenya',
   aliases: ['mchenyaai', 'chenya'],
   category: 'ai',
-  description: 'Special Mchenya AI command exclusively for bot number +255 788 837 131.',
+  description: 'Special Mchenya AI command for bot number +255 788 837 131 across all chats.',
   usage: 'mchenya <on|off|reset|prompt>',
   botNumber: BOT_NUMBER,
   cmdNumber: CMD_NUMBER,
+  allowInPrivateMode: true,
 
   async execute({ sock, m, from, sender, text = '', prefix = '*', command = '', config }) {
     if (!isSpecialBotNumber(sock, config)) return;
@@ -240,10 +203,7 @@ export default {
       return sock.sendMessage(
         from,
         {
-          text:
-            '🤖 *Mchenya AI* is now *ON* (+255 788 837 131).\n' +
-            '• *PM:* Replies to everyone who DMs\n' +
-            '• *Groups:* Replies when tagged, replied to, or someone asks for help'
+          text: '🤖 *Mchenya AI* is now *ON* across all chats & groups (+255 788 837 131).'
         },
         { quoted: m }
       );
@@ -253,7 +213,7 @@ export default {
       setMchenyaEnabled(config, false);
       return sock.sendMessage(
         from,
-        { text: '🤖 *Mchenya AI* is now *OFF*.' },
+        { text: '🤖 *Mchenya AI* is now *OFF* across all chats.' },
         { quoted: m }
       );
     }
@@ -285,14 +245,13 @@ export default {
         from,
         {
           text:
-            `🤖 *Mchenya AI Status:* ${enabled ? 'ON' : 'OFF'}\n\n` +
+            `🤖 *Mchenya AI Status:* ${enabled ? 'ON (All Chats)' : 'OFF'}\n\n` +
             `Usage:\n` +
             `• ${prefix}chenya on\n` +
             `• ${prefix}chenya off\n` +
             `• ${prefix}chenya reset\n` +
             `• ${prefix}chenya <prompt>\n` +
-            `• *PM:* Replies to everyone who DMs\n` +
-            `• *Groups:* Replies when @tagged or someone asks for help (English / Swahili)`
+            `• Replies to all messages in every chat & group (English / Swahili)`
         },
         { quoted: m }
       );
@@ -301,7 +260,7 @@ export default {
     return runMchenyaPrompt({ sock, m, from, sender, userPrompt });
   },
 
-  async onMessage({ sock, m, from, sender, body = '', prefix = '*', isGroup = false, config }) {
+  async onMessage({ sock, m, from, sender, body = '', prefix = '*', config }) {
     if (!isSpecialBotNumber(sock, config)) return false;
     if (!isMchenyaEnabled(config)) return false;
 
@@ -309,13 +268,6 @@ export default {
     if (!trimmed) return false;
 
     if (prefix && trimmed.startsWith(prefix)) return false;
-
-    // In groups: only reply when tagged/replied/called or someone asks for help
-    // In PM (!isGroup): reply to everyone who DMs the bot
-    if (isGroup) {
-      const triggered = isBotMentionedOrReplied(sock, m, trimmed) || isAskingForHelp(trimmed);
-      if (!triggered) return false;
-    }
 
     const userPrompt = trimmed || extractQuotedText(m);
     if (!userPrompt) return false;
