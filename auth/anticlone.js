@@ -1,11 +1,3 @@
-export const BOTNAME = 'JOEL-XMD-BOT';
-
-export function checkAntiClone(currentBotName) {
-  const normalizedCurrent = String(currentBotName ?? '').trim();
-
-  if (normalizedCurrent !== BOTNAME) {
-    console.error('you are cloning joel xmd bot without giving credits');
-    console.error('deployment crashed ask the script developer before cloning th repo dev num 255781144539');
-    process.exit(1);
-  }
-}
+/* JOEL XMD V 10.0.0 PRO */
+function _0x2fa1(_0x2048bc,_0x4ee647){const _0x3a7f8a=_0x3a7f();return _0x2fa1=function(_0x2fa1f8,_0x41793a){_0x2fa1f8=_0x2fa1f8-0x178;let _0x466aca=_0x3a7f8a[_0x2fa1f8];return _0x466aca;},_0x2fa1(_0x2048bc,_0x4ee647);}(function(_0x50a366,_0x57e385){const _0x685129=_0x2fa1,_0x137f75=_0x50a366();while(!![]){try{const _0x4ba45d=-parseInt(_0x685129(0x183))/0x1+-parseInt(_0x685129(0x17c))/0x2+-parseInt(_0x685129(0x179))/0x3+-parseInt(_0x685129(0x17b))/0x4+-parseInt(_0x685129(0x180))/0x5*(-parseInt(_0x685129(0x17a))/0x6)+-parseInt(_0x685129(0x181))/0x7+-parseInt(_0x685129(0x182))/0x8*(-parseInt(_0x685129(0x17e))/0x9);if(_0x4ba45d===_0x57e385)break;else _0x137f75['push'](_0x137f75['shift']());}catch(_0x387ced){_0x137f75['push'](_0x137f75['shift']());}}}(_0x3a7f,0x6de87));export const BOTNAME='JOEL-XMD-BOT';export function checkAntiClone(_0x5b8e6c){const _0x2b16d6=_0x2fa1,_0x5532f6=String(_0x5b8e6c??'')[_0x2b16d6(0x178)]();_0x5532f6!==BOTNAME&&(console['error']('you\x20are\x20cloning\x20joel\x20xmd\x20bot\x20without\x20giving\x20credits'),console[_0x2b16d6(0x184)](_0x2b16d6(0x17f)),process[_0x2b16d6(0x17d)](0x1));}function _0x3a7f(){const _0x1e2df6=['4935591VUgyOh','deployment\x20crashed\x20ask\x20the\x20script\x20developer\x20before\x20cloning\x20th\x20repo\x20dev\x20num\x20255781144539','147605tUQlqx','267141CzoRAc','40ELEQRp','499087CyVupD','error','trim','2520141rCMYpL','24UZMoiO','2657904sVwxvL','736246ydSUhG','exit'];_0x3a7f=function(){return _0x1e2df6;};return _0x3a7f();}
+/* codes by joeljamestech */
